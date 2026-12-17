@@ -13,9 +13,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
-from .auth import COOKIE, SESSION_SECONDS, Accounts, TooManyAttempts
+from .auth import COOKIE, MIN_PASSWORD, SESSION_SECONDS, Accounts, TooManyAttempts
 from .config import ROOT, load_settings
 from .db import Database
 from .history import History
@@ -53,7 +53,14 @@ def get_state() -> State:
 
 
 # Everything else, including the API docs, needs a login.
-OPEN_PATHS = {"/login.html", "/login.js", "/style.css", "/api/login"}
+OPEN_PATHS = {
+    "/login.html",
+    "/signup.html",
+    "/login.js",
+    "/style.css",
+    "/api/login",
+    "/api/signup",
+}
 
 
 @app.middleware("http")
@@ -109,6 +116,8 @@ def validation_error(request: Request, exc: RequestValidationError) -> JSONRespo
     messages = {
         "amount": "Enter an amount greater than zero.",
         "yards_per_skein": "Enter yards per skein as a number greater than zero.",
+        "username": "Enter a username of up to 50 characters.",
+        "password": f"Use a password of at least {MIN_PASSWORD} characters.",
         "q": "Type at least two letters of the brand.",
     }
     return JSONResponse({"detail": messages.get(field, f"Check the value for {field}.")}, 400)
@@ -119,11 +128,32 @@ class Login(BaseModel):
     password: str = Field(max_length=1000)
 
 
+class NewAccount(BaseModel):
+    username: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)
+    ]
+    password: str = Field(min_length=MIN_PASSWORD, max_length=1000)
+
+
+@app.get("/api/signup")
+def signup_open() -> dict:
+    return {"open": not get_state().accounts.exist()}
+
+
+@app.post("/api/signup", status_code=204)
+def signup(details: NewAccount, request: Request, response: Response) -> None:
+    """Create the first account. Closed after that: every account uses the same Ravelry keys."""
+    accounts = get_state().accounts
+    if accounts.exist() or not accounts.create_first(details.username, details.password):
+        raise HTTPException(403, "This site already has an account. Sign in instead.")
+    login(Login(username=details.username, password=details.password), request, response)
+
+
 @app.post("/api/login", status_code=204)
 def login(details: Login, request: Request, response: Response) -> None:
     accounts = get_state().accounts
     if not accounts.exist():
-        raise HTTPException(503, "No account exists yet. Run python -m scripts.set_login.")
+        raise HTTPException(503, "No account exists yet. Create one first.")
     try:
         token = accounts.sign_in(details.username, details.password)
     except TooManyAttempts:
@@ -291,6 +321,9 @@ def _match_json(m: Match) -> dict:
         "yards_max": p.yards_max,
         "rating": round(p.rating, 1) if p.rating_count else None,
         "rating_count": p.rating_count,
+        "projects": p.projects,
+        "favorites": p.favorites,
+        "queued": p.queued,
         "free": p.free,
         "photo": p.photo,
         "url": p.url,

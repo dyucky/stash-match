@@ -9,11 +9,9 @@ from __future__ import annotations
 import sys
 from getpass import getpass
 
-from app.auth import Accounts
+from app.auth import MIN_PASSWORD, Accounts
 from app.config import load_settings
 from app.db import Database
-
-MIN_LENGTH = 12
 
 
 def main() -> int:
@@ -24,8 +22,8 @@ def main() -> int:
         print("The username can't be empty.")
         return 1
     password = getpass("New password (hidden as you type): ")
-    if len(password) < MIN_LENGTH:
-        print(f"Use at least {MIN_LENGTH} characters.")
+    if len(password) < MIN_PASSWORD:
+        print(f"Use at least {MIN_PASSWORD} characters.")
         return 1
     if getpass("Same password again: ") != password:
         print("Those didn't match. Nothing was changed.")

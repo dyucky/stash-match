@@ -139,6 +139,7 @@ def test_sparse_records_parse():
     assert (y.brand, y.weight, y.yards, y.fibers) == ("Sample Mills", None, None, frozenset())
     p = parse_pattern({"id": 2, "packs": [{"yarn": {"id": 5}}, {}], "rating_average": "n/a"})
     assert (p.yards_min, p.rating, p.yarn_ids, p.url) == (None, 0.0, (5,), "")
+    assert (p.projects, p.favorites, p.queued) == (0, 0, 0)
 
 
 def test_pattern_yardage_and_weight_names_are_normalised():

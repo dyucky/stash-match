@@ -86,6 +86,10 @@ class Pattern:
     yards_max: float | None = None
     rating: float = 0.0
     rating_count: int = 0
+    # How much Ravelry members use it. Shown, but not part of the score.
+    projects: int = 0
+    favorites: int = 0
+    queued: int = 0
     free: bool = False
     photo: str | None = None
     url: str = ""

@@ -22,6 +22,8 @@ SESSION_SECONDS = 14 * 24 * 3600
 MAX_FAILURES = 10
 FAILURE_WINDOW_SECONDS = 5 * 60
 
+MIN_PASSWORD = 12
+
 SCRYPT = {"n": 2**15, "r": 8, "p": 3, "maxmem": 64 * 1024 * 1024}
 
 
@@ -66,6 +68,19 @@ class Accounts:
                 "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
                 (username, hash_password(password), now_text()),
             )
+
+    def create_first(self, username: str, password: str) -> bool:
+        """Create the owner's account. False if any account exists.
+
+        One statement, so two people can't both be first.
+        """
+        with self._db.open() as db:
+            added = db.execute(
+                "INSERT INTO users (username, password_hash, created_at)"
+                " SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)",
+                (username, hash_password(password), now_text()),
+            )
+            return added.rowcount > 0
 
     def reset_password(self, username: str, password: str) -> bool:
         """Change a password and sign that account out everywhere. False if unknown."""

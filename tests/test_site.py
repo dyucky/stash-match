@@ -66,6 +66,8 @@ def test_known_yarn_returns_multiple_sorted_matches(site):
     scores = [m["score"] for m in data["matches"]]
     assert scores == sorted(scores, reverse=True)
     assert data["skipped_unknown_yardage"] == 1
+    best = data["matches"][0]
+    assert (best["projects"], best["favorites"], best["queued"]) == (1200, 3400, 56)
 
 
 def test_craft_and_free_filters(site):
