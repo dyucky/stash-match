@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx
 import pytest
 
@@ -36,7 +38,8 @@ def test_yarn_search_lists_brand_matches_first_with_fibers():
     client, _ = make()
     found = client.search_yarns("other")
     assert found[0].brand == "Other Yarns"
-    assert found[0].fibers == {"acrylic"}
+    assert found[0].fibers == {"acrylic", "wool"}
+    assert found[0].fiber_percents == (("acrylic", 70), ("wool", 30))
 
 
 def test_each_craft_is_searched_separately_with_every_filter():
@@ -52,9 +55,31 @@ def test_each_craft_is_searched_separately_with_every_filter():
     assert sorted(s["craft"] for s in searches) == ["crochet"] * 2 + ["knitting"] * 2
     assert {s["weight"] for s in searches} == {"worsted"}
     assert {s["yardage"] for s in searches} == {"330|660", "1|660"}
-    assert {s["fibertype"] for s in searches} == {"merino|silk|wool"}
+    assert {s["fibertype"] for s in searches} == {"merino|wool+silk"}  # (wool or merino) and silk
     assert {s["availability"] for s in searches} == {"free"}
+    assert {s["pc"] for s in searches} == {"-clothing+-accessories"}  # no apparel by default
     assert len({p.id for p in found}) == len(found)
+
+
+@pytest.mark.parametrize(
+    ("include", "fit"),
+    [({"baby", "child"}, "baby|child|newborn-size|preemie|teen|toddler"), ({"baby", "adult"}, None)],
+)
+def test_apparel_is_searched_separately_for_the_ages_chosen(include, fit):
+    client, fake = make()
+    client.patterns(weight="worsted", crafts=["knitting"], yards=600, include=include)
+    searches = [r.url.params for r in fake.requests if r.url.path.endswith("search.json")]
+    worn = [s for s in searches if s["pc"] == "clothing|accessories"]
+    assert len(worn) == 2 and len(searches) == 4
+    # Adult also covers patterns with no age tag, so it isn't limited by age.
+    assert {s.get("fit") for s in worn} == {fit}
+
+
+def test_patterns_keep_their_categories_and_ages():
+    (cardigan,) = [p for p in make()[0].patterns(weight="worsted", crafts=["knitting"], yards=600, include={"baby"}) if p.name == "Baby Cardigan"]
+    assert cardigan.categories == ("clothing/sweater/cardigan",)
+    assert cardigan.ages == {"baby"}
+    assert cardigan.worn and cardigan.sized
 
 
 def test_replies_are_cached_until_they_expire():
