@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # diff-cover compares with main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - run: python -m pip install -r requirements-dev.txt
+
+      # Fails under the overall floor, fail_under in pyproject.toml.
+      - name: Tests and overall coverage
+        run: python -m pytest --cov --cov-report=term-missing --cov-report=xml
+
+      - name: Coverage of changed lines
+        if: github.event_name == 'pull_request'
+        run: diff-cover coverage.xml --compare-branch="origin/$GITHUB_BASE_REF" --fail-under=90

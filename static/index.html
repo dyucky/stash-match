@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stash Match</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23b3124a'/%3E%3Cpath d='M5 12q12-6 22 6M4 18q12-6 20 7M12 3q12 4 16 14' fill='none' stroke='%23ffc9d8' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band" aria-label="Pages"><div class="inner"><a href="./" aria-current=page>Search</a><a href="history.html">History</a><button id="sign-out" type="button">Sign out</button></div></nav>
+<header class="band">
+  <div class="inner">
+    <div>
+      <h1>Stash Match</h1>
+      <p>Enter the yarn you have. Find knitting and crochet patterns it can make.</p>
+    </div>
+    <svg class="ball" viewBox="0 0 260 200" aria-hidden="true">
+      <defs><clipPath id="c"><circle cx="130" cy="100" r="82"/></clipPath></defs>
+      <path class="tail" d="M196 150C230 190 250 150 262 178"/>
+      <circle class="base" cx="130" cy="100" r="82"/>
+      <g clip-path="url(#c)">
+        <path class="shade" d="M40 120C90 190 190 180 220 70V200H40Z"/>
+        <g class="strands">
+          <path d="M40 80C90 30 170 30 222 84M40 98C90 48 170 48 222 102M42 116C92 66 170 66 220 120M48 134C96 86 166 86 212 138"/>
+          <path d="M70 20C130 60 150 130 120 190M90 14C150 56 170 130 142 190M110 10C170 52 190 126 164 184"/>
+          <path d="M56 160C100 130 160 130 204 162M66 174C106 146 156 146 194 174"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+</header>
+
+<main>
+  <form id="form" class="band" novalidate>
+    <div class="inner grid">
+      <section>
+        <h2>Your yarn</h2>
+        <div id="known">
+          <label for="brand">Brand</label>
+          <input id="brand" type="search" autocomplete="off" maxlength="100" placeholder="Cascade">
+          <p id="yarn-status" class="note" role="status">Type a brand, then pick your yarn from the list.</p>
+          <div id="yarns" role="radiogroup" aria-label="Matching yarns"></div>
+        </div>
+        <div id="unknown" hidden>
+          <label for="weight">Yarn weight</label>
+          <select id="weight"></select>
+        </div>
+        <label class="check"><input id="no-brand" type="checkbox"> I don't know the brand</label>
+      </section>
+
+      <section>
+        <h2>How much you have</h2>
+        <div class="row">
+          <div>
+            <label for="amount">Amount</label>
+            <input id="amount" type="number" inputmode="decimal" min="0" step="any" placeholder="3">
+          </div>
+          <div>
+            <label for="unit">Unit</label>
+            <select id="unit">
+              <option>skeins</option><option>yards</option><option>meters</option><option>grams</option>
+            </select>
+          </div>
+        </div>
+        <div id="per-skein" hidden>
+          <label for="yards-per-skein">Yards per skein</label>
+          <input id="yards-per-skein" type="number" inputmode="decimal" min="0" step="any">
+          <p class="note">Not on the label? Weigh your yarn and choose grams instead.</p>
+        </div>
+        <p id="estimate-note" class="note" hidden>Yardage will be estimated from the typical length for this weight.</p>
+
+        <fieldset>
+          <legend>Craft</legend>
+          <div class="chips">
+            <label><input type="radio" name="craft" value="both" checked><span>Both</span></label>
+            <label><input type="radio" name="craft" value="knitting"><span>Knitting</span></label>
+            <label><input type="radio" name="craft" value="crochet"><span>Crochet</span></label>
+          </div>
+        </fieldset>
+      </section>
+
+      <section>
+        <h2>Narrow it down</h2>
+        <fieldset>
+          <legend>Fiber content</legend>
+          <div id="fibers" class="chips"></div>
+          <p class="note">Optional. Matches any fiber you choose. Wool includes merino.</p>
+        </fieldset>
+        <label class="check"><input id="free" type="checkbox"> Free patterns only</label>
+        <button id="go" type="submit">Find patterns</button>
+      </section>
+    </div>
+  </form>
+
+  <section class="band results" aria-label="Results">
+    <div class="inner">
+      <p id="message" role="status" hidden></p>
+      <div id="summary" hidden>
+        <h2 id="summary-title" role="status"></h2>
+        <p id="summary-detail"></p>
+      </div>
+      <div id="cards"></div>
+      <button id="more" class="more" type="button" hidden>Show more</button>
+    </div>
+  </section>
+</main>
+
+<footer class="band"><div class="inner">Yarn and pattern information comes from <a href="https://www.ravelry.com">Ravelry</a>.</div></footer>
+<script src="common.js"></script>
+<script src="results.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

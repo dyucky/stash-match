@@ -1,0 +1,7 @@
+# Allow only what the image needs, so .env and saved data can never be copied in.
+*
+!app
+!static
+!scripts
+!requirements.txt
+**/__pycache__

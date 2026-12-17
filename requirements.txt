@@ -1,0 +1,5 @@
+# Python 3.12. Direct dependencies are pinned; bump deliberately and re-run the tests.
+fastapi==0.139.2
+uvicorn[standard]==0.49.0
+python-dotenv==1.2.2
+httpx==0.28.1

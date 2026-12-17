@@ -1,0 +1,304 @@
+"""The website: its pages, and the JSON API behind them."""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .auth import COOKIE, SESSION_SECONDS, Accounts, TooManyAttempts
+from .config import ROOT, load_settings
+from .db import Database
+from .history import History
+from .matching import (
+    FIBERS,
+    WEIGHTS,
+    InputError,
+    Match,
+    Skipped,
+    Unit,
+    Yarn,
+    find_candidates,
+    has_fiber,
+    rank,
+    total_yards,
+)
+from .ravelry import RavelryClient, RavelryError
+
+app = FastAPI(title="Stash Match")
+log = logging.getLogger("uvicorn.error")
+
+
+class State:
+    """The database and what's built on it, opened when first needed."""
+
+    def __init__(self, path: Path) -> None:
+        db = Database(path)
+        self.accounts = Accounts(db)
+        self.history = History(db)
+
+
+@lru_cache
+def get_state() -> State:
+    return State(load_settings().database)
+
+
+# Everything else, including the API docs, needs a login.
+OPEN_PATHS = {"/login.html", "/login.js", "/style.css", "/api/login"}
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    if path in OPEN_PATHS:
+        return await call_next(request)
+    accounts = get_state().accounts
+    user_id = await run_in_threadpool(accounts.user_for, request.cookies.get(COOKIE))
+    if user_id is not None:
+        request.state.user_id = user_id
+        return await call_next(request)
+    if path.startswith("/api/"):
+        return JSONResponse({"detail": "Sign in to continue."}, 401)
+    # Relative, because the site may be served under a path such as /stash-match/.
+    return RedirectResponse("../" * (path.count("/") - 1) + "login.html", 303)
+
+
+@lru_cache
+def get_client() -> RavelryClient:
+    return RavelryClient(load_settings())
+
+
+def current_user(request: Request) -> int:
+    return request.state.user_id  # set by require_login
+
+
+Client = Annotated[RavelryClient, Depends(get_client)]
+UserId = Annotated[int, Depends(current_user)]
+WeightChoice = Literal[tuple(WEIGHTS)]  # type: ignore[valid-type]
+FiberChoice = Literal[tuple(FIBERS)]  # type: ignore[valid-type]
+
+
+@app.exception_handler(RavelryError)
+def ravelry_error(request: Request, exc: RavelryError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, exc.status)
+
+
+@app.exception_handler(InputError)
+def input_error(request: Request, exc: InputError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, 400)
+
+
+@app.exception_handler(sqlite3.Error)
+def database_error(request: Request, exc: sqlite3.Error) -> JSONResponse:
+    log.error("Database error: %s", exc)
+    return JSONResponse({"detail": "Couldn't read or save your data. Try again."}, 500)
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    field = exc.errors()[0]["loc"][-1]
+    messages = {
+        "amount": "Enter an amount greater than zero.",
+        "yards_per_skein": "Enter yards per skein as a number greater than zero.",
+        "q": "Type at least two letters of the brand.",
+    }
+    return JSONResponse({"detail": messages.get(field, f"Check the value for {field}.")}, 400)
+
+
+class Login(BaseModel):
+    username: str = Field(max_length=200)
+    password: str = Field(max_length=1000)
+
+
+@app.post("/api/login", status_code=204)
+def login(details: Login, request: Request, response: Response) -> None:
+    accounts = get_state().accounts
+    if not accounts.exist():
+        raise HTTPException(503, "No account exists yet. Run python -m scripts.set_login.")
+    try:
+        token = accounts.sign_in(details.username, details.password)
+    except TooManyAttempts:
+        raise HTTPException(429, "Too many wrong attempts. Try again in 5 minutes.") from None
+    if token is None:
+        raise HTTPException(401, "That username or password isn't right.")
+    https = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
+    response.set_cookie(
+        COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="lax", secure=https
+    )
+
+
+@app.post("/api/logout", status_code=204)
+def logout(request: Request, response: Response) -> None:
+    get_state().accounts.sign_out(request.cookies[COOKIE])
+    response.delete_cookie(COOKIE)
+
+
+@app.get("/api/options")
+def options() -> dict:
+    """Choices for the form, so the page doesn't keep its own copy."""
+    return {
+        "weights": [
+            {"value": key, "name": w.name, "hint": w.hint}
+            for key, w in WEIGHTS.items()
+            if key not in ("thread", "cobweb")
+        ],
+        "fibers": list(FIBERS),
+    }
+
+
+@app.get("/api/yarns")
+def yarns(
+    client: Client,
+    q: Annotated[str, Query(min_length=2, max_length=100)],
+    fiber: Annotated[list[FiberChoice], Query()] = [],
+) -> dict:
+    found = client.search_yarns(q.strip())
+    if fiber:
+        found = [y for y in found if any(has_fiber(y.fibers, f) for f in fiber)]
+    return {"yarns": [_yarn_json(y) for y in found]}
+
+
+@app.get("/api/patterns")
+def patterns(
+    client: Client,
+    user_id: UserId,
+    amount: Annotated[float, Query(gt=0, le=1_000_000, allow_inf_nan=False)],
+    unit: Unit,
+    craft: Literal["knitting", "crochet", "both"] = "both",
+    yarn_id: int | None = None,
+    weight: WeightChoice | None = None,
+    yards_per_skein: Annotated[
+        float | None, Query(gt=0, le=100_000, allow_inf_nan=False)
+    ] = None,
+    fiber: Annotated[list[FiberChoice], Query()] = [],
+    free_only: bool = False,
+) -> dict:
+    if (yarn_id is None) == (weight is None):
+        raise InputError("Pick a yarn, or choose a yarn weight if you don't know the brand.")
+
+    yarn = client.yarn(yarn_id) if yarn_id is not None else None
+    if yarn:
+        weight = yarn.weight
+        if weight is None:
+            raise InputError(
+                "Ravelry doesn't list a weight for this yarn. "
+                "Tick \"I don't know the brand\" and choose the weight yourself."
+            )
+    yards, estimated = total_yards(
+        amount, unit, yarn=yarn, weight=weight, yards_per_skein=yards_per_skein
+    )
+
+    crafts = ["knitting", "crochet"] if craft == "both" else [craft]
+    checked = client.patterns(
+        weight=weight, crafts=crafts, yards=yards, fibers=fiber, free_only=free_only
+    )
+    skipped = Skipped()
+    candidates = find_candidates(
+        checked,
+        weight=weight,
+        crafts=set(crafts),
+        yards=yards,
+        free_only=free_only,
+        skipped=skipped,
+    )
+    # Suggested yarns are only needed to compare fibers and brands.
+    suggested = (
+        client.yarns(i for p in candidates for i in p.yarn_ids) if yarn or fiber else {}
+    )
+    matches = rank(
+        candidates,
+        yards=yards,
+        yarn=yarn,
+        fiber_choices=fiber,
+        suggested_yarns=suggested,
+        skipped=skipped,
+    )
+    results = {
+        "yards": round(yards),
+        "estimated": estimated,
+        "weight": WEIGHTS[weight].name,
+        "checked": len(checked),
+        "skipped_unknown_yardage": skipped.unknown_yardage,
+        "skipped_unknown_fiber": skipped.unknown_fiber,
+        "matches": [_match_json(m) for m in matches],
+    }
+    search = {
+        "amount": amount,
+        "unit": unit,
+        "yarn": f"{yarn.brand} {yarn.name}".strip() if yarn else None,
+        "weight": results["weight"],
+        "craft": craft,
+        "fibers": fiber,
+        "free_only": free_only,
+    }
+    try:
+        get_state().history.save(user_id, search, results)
+        saved = True
+    except sqlite3.Error as exc:  # still show the results
+        log.error("Couldn't save the search: %s", exc)
+        saved = False
+    return {**results, "saved": saved}
+
+
+@app.get("/api/history")
+def past_searches(
+    user_id: UserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    before: int | None = None,
+) -> dict:
+    found = get_state().history.list(user_id, limit + 1, before)  # one extra shows whether there are more
+    return {"searches": found[:limit], "more": len(found) > limit}
+
+
+@app.get("/api/history/{search_id}")
+def past_search(user_id: UserId, search_id: int) -> dict:
+    found = get_state().history.get(user_id, search_id)
+    if found is None:
+        raise HTTPException(404, "That saved search doesn't exist.")
+    return found
+
+
+def _yarn_json(y: Yarn) -> dict:
+    return {
+        "id": y.id,
+        "name": y.name,
+        "brand": y.brand,
+        "weight": WEIGHTS[y.weight].name if y.weight else None,
+        "yards": y.yards,
+        "grams": y.grams,
+        "fibers": sorted(y.fibers),
+        "photo": y.photo,
+    }
+
+
+def _match_json(m: Match) -> dict:
+    p = m.pattern
+    return {
+        "id": p.id,
+        "name": p.name,
+        "designer": p.designer,
+        "craft": p.craft,
+        "yards_min": p.yards_min,
+        "yards_max": p.yards_max,
+        "rating": round(p.rating, 1) if p.rating_count else None,
+        "rating_count": p.rating_count,
+        "free": p.free,
+        "photo": p.photo,
+        "url": p.url,
+        "score": m.score,
+        "all_sizes": m.all_sizes,
+        "reason": m.reason,
+    }
+
+
+# Last, so it doesn't shadow the API routes.
+app.mount("/", StaticFiles(directory=ROOT / "static", html=True), name="site")

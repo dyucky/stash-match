@@ -1,0 +1,14 @@
+services:
+  site:
+    build: .
+    ports:
+      - "127.0.0.1:8010:8010" # this computer only
+    env_file:
+      - path: .env # read at start, never built into the image
+        required: false
+    volumes:
+      - data:/data
+    restart: unless-stopped
+
+volumes:
+  data:
