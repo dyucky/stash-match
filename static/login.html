@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - Stash Match</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login">
+<main>
+  <form id="login">
+    <h1>Stash Match</h1>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p id="problem" role="alert"></p>
+    <button id="go" type="submit">Sign in</button>
+  </form>
+</main>
+<script src="login.js"></script>
+</body>
+</html>

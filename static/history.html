@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search history - Stash Match</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23b3124a'/%3E%3Cpath d='M5 12q12-6 22 6M4 18q12-6 20 7M12 3q12 4 16 14' fill='none' stroke='%23ffc9d8' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band" aria-label="Pages"><div class="inner"><a href="./">Search</a><a href="history.html" aria-current=page>History</a><button id="sign-out" type="button">Sign out</button></div></nav>
+
+<main class="band">
+  <div class="inner">
+    <p id="back" hidden><a href="history.html">All past searches</a></p>
+    <h1 id="title">Past searches</h1>
+    <p id="subtitle">Open a search to see the patterns it found.</p>
+    <p id="message" role="status" hidden></p>
+    <ul id="searches"></ul>
+    <button id="older" class="more" type="button" hidden>Show older searches</button>
+    <div id="summary" hidden>
+      <h2 id="summary-title"></h2>
+      <p id="summary-detail"></p>
+    </div>
+    <div id="cards"></div>
+    <button id="more" class="more" type="button" hidden>Show more</button>
+  </div>
+</main>
+
+<footer class="band"><div class="inner">Yarn and pattern information comes from <a href="https://www.ravelry.com">Ravelry</a>.</div></footer>
+<script src="common.js"></script>
+<script src="results.js"></script>
+<script src="history.js"></script>
+</body>
+</html>

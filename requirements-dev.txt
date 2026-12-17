@@ -1,0 +1,5 @@
+# Tests and coverage, on top of what the site needs to run.
+-r requirements.txt
+pytest==9.1.1
+pytest-cov==7.1.0
+diff-cover==12.0.0
