@@ -6,43 +6,16 @@ Enter the yarn you have and find knitting and crochet patterns it can make, usin
 - Enter skeins, yards, meters or grams.
 - Filter by craft, fiber content and free patterns.
 - Results are sorted by best match, and every search is saved on the History page.
+- Each pattern shows its Ravelry usage: projects made, favorites and queues. Saved searches keep
+  the counts from that day. Ravelry doesn't report API usage or limits, so those aren't tracked.
 
 Planned work is in [TODO.md](TODO.md).
 
-## Set up
+## Hosting
 
-1. Create a free app at https://www.ravelry.com/pro/developer with "Basic Auth: read only".
-2. Copy `.env.example` to `.env` and fill in the username and password Ravelry gives you.
-   Git ignores `.env`; never commit it.
-
-Then run the site with Docker or with Python. Each keeps its own accounts and history.
-
-### With Docker
-
-Start Docker Desktop, then create your login and start the site:
-
-```
-docker compose build
-docker compose run --rm site python -m scripts.set_login
-docker compose up -d
-```
-
-Open http://127.0.0.1:8010. Accounts and history live in the `data` volume, so they survive
-rebuilds. `docker compose down` stops the site; adding `-v` also deletes that data.
-
-### With Python 3.12
-
-```
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements-dev.txt
-python -m scripts.set_login
-python -m uvicorn app.main:app --port 8010
-```
-
-Open http://127.0.0.1:8010. Accounts and history live in `data/stash.db`.
-
-Run `set_login` again to reset your password. That also signs out every browser.
+The site runs in a Docker container, defined in `Dockerfile` and `docker-compose.yml`. Accounts and
+search history live in the `data` volume, and the Ravelry keys are read from `.env` when the
+container starts. It will eventually be at dyucky.com/stash-match.
 
 ## How matching works
 

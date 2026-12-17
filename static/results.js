@@ -13,6 +13,12 @@ function yardsText(m) {
     : `${number(m.yards_min)} yards`;
 }
 
+function usageText(m) {
+  if (m.projects === undefined) return ""; // saved before usage was tracked
+  const count = (n, one, many) => `${number(n)} ${n === 1 ? one : many}`;
+  return `${count(m.projects, "project", "projects")}, ${count(m.favorites, "favorite", "favorites")}, in ${count(m.queued, "queue", "queues")}`;
+}
+
 function card(m) {
   const photo = el("div", { className: "photo" }, "No photo");
   if (m.photo) photo.append(el("img", { src: m.photo, alt: "", loading: "lazy" }));
@@ -28,7 +34,8 @@ function card(m) {
     el("h3", {}, title),
     el("p", { className: "meta", textContent: m.designer ? `by ${m.designer}` : "" }),
     el("p", { textContent: m.reason }),
-    el("p", { className: "meta", textContent: `${craft}, ${yardsText(m)}, ${m.free ? "free" : "paid"}, ${rating}` }));
+    el("p", { className: "meta", textContent: `${craft}, ${yardsText(m)}, ${m.free ? "free" : "paid"}, ${rating}` }),
+    el("p", { className: "meta", textContent: usageText(m) }));
 }
 
 function showMore() {

@@ -42,7 +42,7 @@ def main() -> int:
                     bool(found) and right >= 0.9 * len(found),
                     f"{right}/{len(found)} {dict(Counter((p.craft, p.weight) for p in found).most_common(3))}",
                 )
-        for field in ("designer", "yards_min", "rating", "photo", "url", "yarn_ids"):
+        for field in ("designer", "yards_min", "rating", "photo", "url", "yarn_ids", "projects", "favorites"):
             filled = sum(bool(getattr(p, field)) for p in found)
             check(f"pattern {field}", filled > 0, f"{filled}/{len(found)}")
 

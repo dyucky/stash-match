@@ -55,7 +55,7 @@ def test_deeper_paths_redirect_to_the_right_place(http):
 
 
 def test_login_page_and_its_files_are_open(http):
-    for path in ("/login.html", "/login.js", "/style.css"):
+    for path in ("/login.html", "/signup.html", "/login.js", "/style.css"):
         assert http.get(path).status_code == 200
 
 
@@ -89,8 +89,41 @@ def test_wrong_details_are_refused_without_saying_which(http, details):
 def test_site_without_accounts_stays_closed():
     http = TestClient(main.app)
     response = sign_in(http)
-    assert response.status_code == 503 and "set_login" in response.json()["detail"]
+    assert response.status_code == 503 and "Create one" in response.json()["detail"]
     assert http.get("/api/options").status_code == 401
+
+
+def sign_up(http, username="owner", password=PASSWORD):
+    return http.post("/api/signup", json={"username": username, "password": password})
+
+
+def test_first_account_can_be_created_and_is_signed_in(quick_hash):
+    http = TestClient(main.app)
+    assert http.get("/api/signup").json() == {"open": True}
+    assert sign_up(http, " owner ").status_code == 204
+    assert http.get("/api/options").status_code == 200
+    assert http.get("/api/signup").json() == {"open": False}
+    assert sign_in(TestClient(main.app), "owner").status_code == 204
+
+
+def test_signup_closes_after_the_first_account(http, state):
+    response = sign_up(http, "intruder")
+    assert response.status_code == 403 and "set-cookie" not in response.headers
+    assert sign_in(http, "intruder").status_code == 401
+    # Even if two people submit at the same moment.
+    assert not state.accounts.create_first("intruder", PASSWORD)
+
+
+@pytest.mark.parametrize(
+    ("username", "password", "message"),
+    [("  ", PASSWORD, "username"), ("x" * 51, PASSWORD, "username"), ("owner", "short", "12")],
+)
+def test_bad_signup_details_are_explained(username, password, message):
+    http = TestClient(main.app)
+    response = sign_up(http, username, password)
+    assert response.status_code == 400 and message in response.json()["detail"]
+    assert password not in response.text
+    assert http.get("/api/signup").json() == {"open": True}
 
 
 @pytest.fixture

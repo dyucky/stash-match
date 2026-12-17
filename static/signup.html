@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create account - Stash Match</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login">
+<main>
+  <form id="login" data-url="api/signup">
+    <h1>Create your account</h1>
+    <div id="fields">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="none" maxlength="50" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="rule">
+      <p id="rule" class="note">At least 12 characters.</p>
+      <label for="again">Same password again</label>
+      <input id="again" name="again" type="password" autocomplete="new-password" required>
+    </div>
+    <p id="problem" role="alert"></p>
+    <button id="go" type="submit">Create account</button>
+    <p>Already have an account? <a href="login.html">Sign in</a></p>
+  </form>
+</main>
+<script src="login.js"></script>
+</body>
+</html>
