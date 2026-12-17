@@ -9,7 +9,14 @@ function describe(s) {
 
 function filters(s) {
   const parts = [s.craft === "both" ? "knitting and crochet" : s.craft];
-  if (s.fibers.length) parts.push(s.fibers.join(" or "));
+  if (s.fiber_min) {
+    // Since fibers became "all of": each with its least percentage.
+    const fibers = s.fibers.map((f, i) => (s.fiber_min[i] ? `${f} ${s.fiber_min[i]}%+` : f));
+    if (fibers.length) parts.push(fibers.join(" and "));
+  } else if (s.fibers.length) {
+    parts.push(s.fibers.join(" or "));
+  }
+  if (s.include) parts.push(s.include.length ? `${s.include.join(", ")} apparel` : "no apparel");
   if (s.free_only) parts.push("free only");
   return parts.join(", ");
 }

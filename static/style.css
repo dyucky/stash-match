@@ -41,7 +41,7 @@ label, legend { font-weight: 600; }
 label, fieldset { display: block; margin-top: 12px; }
 fieldset { border: 0; padding: 0; margin-inline: 0; }
 legend { padding: 0; }
-input:not([type=checkbox], [type=radio]), select {
+input:not([type=checkbox], [type=radio], [type=range]), select {
   width: 100%; min-height: 46px; margin-top: 4px; padding: 8px 12px; font: inherit;
   color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 8px;
 }
@@ -51,6 +51,14 @@ input:not([type=checkbox], [type=radio]), select {
 .note { margin: 6px 0 0; font-size: 14px; color: var(--soft); }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--action); }
+.check { font-weight: 400; margin-top: 0; }
+
+.fiber + .fiber { margin-top: 10px; }
+.fiber input[type=text] { margin-top: 8px; }
+.percent { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.percent label { margin: 0; font-weight: 400; white-space: nowrap; }
+.percent input { flex: 1; min-width: 0; accent-color: var(--action); }
+.percent output { min-width: 6.5em; text-align: right; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .chips label { margin: 0; position: relative; }

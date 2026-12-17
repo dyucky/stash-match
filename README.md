@@ -20,17 +20,39 @@ container starts. It will eventually be at dyucky.com/stash-match.
 ## How matching works
 
 A pattern must match the yarn weight, the craft, any fiber or free-only filter, and need no more
-yarn than you have. What's left is scored out of 100:
+yarn than you have.
+
+Apparel and accessories (Ravelry's clothing and accessories categories) are left out unless you tick
+who they're for: baby (preemie, newborn and baby sizes), child (toddler, child and teen) or adult.
+Ravelry tags most patterns with ages; one with no age tag counts as adult. A pattern that's also in
+another category, such as home decor, isn't counted as apparel.
+
+You can choose up to two fibers. The pattern's suggested yarn must have every fiber chosen, and at
+least the percentage set on its slider, if any. Patterns whose yarn content Ravelry doesn't give are
+left out and counted. You can also type a fiber that isn't listed. If Ravelry finds patterns with
+it, it's added to the list for everyone on the site; if not, you're asked to check the spelling.
+
+What's left is scored out of 100:
 
 | Points | For |
 |---|---|
-| 50 | How much of your yarn it uses |
-| 25 | How close its suggested yarn is to yours |
-| 15 | Every size fits, not just the smaller ones |
-| 10 | Its Ravelry rating, discounted if there are few ratings |
+| 45 | How much of your yarn it uses, best at 85% |
+| 20 | How close its suggested yarn is to yours |
+| 15 | Apparel only: every size fits, not just the smaller ones |
+| 20 | Popularity on Ravelry, at most: projects 11, favorites 5, queues 3, comments 1 |
 
-If the brand is unknown and no fiber is chosen, there's no yarn to compare, so the other three
-parts are scaled up to 100. The points are constants in `app/matching.py`.
+Ratings don't count. Projects count for half as much for every five years they've had to build up.
+Ravelry gives only totals, so that age is estimated from when the pattern was added. Favorites,
+queues and comments don't fade.
+
+Using 85% leaves some yarn spare. Less earns fewer points in proportion, and using all of it earns
+half. Apparel is anything Ravelry lists under clothing, hats, mittens and gloves, socks and legwear,
+or scarves, shawls and cowls. Other patterns aren't checked for sizes and are judged by whichever
+version suits your yarn best.
+
+When a part doesn't apply, such as sizes for a blanket or yarn similarity when the brand is unknown
+and no fiber is chosen, the other parts are scaled up to 100. The points are constants in
+`app/matching.py`.
 
 Up to 200 popular patterns are checked per craft, so "best match" means best of those, not of all
 of Ravelry. Grams of an unknown brand are converted with typical lengths for the weight, and the

@@ -65,7 +65,7 @@ function showResults(data) {
   if (data.skipped_unknown_yardage) detail.push(`${number(data.skipped_unknown_yardage)} left out because their yardage isn't listed.`);
   if (data.skipped_unknown_fiber) detail.push(`${number(data.skipped_unknown_fiber)} left out because their fiber isn't listed.`);
   if (data.saved === false) detail.push("This search couldn't be saved to your history.");
-  if (!n) detail.push("Try both crafts, fewer fibers, or including paid patterns.");
+  if (!n) detail.push("Try both crafts, fewer fiber limits, an apparel age group, or including paid patterns.");
   $("summary-detail").textContent = detail.join(" ");
   $("summary").hidden = false;
   showMore();

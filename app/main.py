@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -18,8 +19,10 @@ from pydantic import BaseModel, Field, StringConstraints
 from .auth import COOKIE, MIN_PASSWORD, SESSION_SECONDS, Accounts, TooManyAttempts
 from .config import ROOT, load_settings
 from .db import Database
+from .fibers import SavedFibers
 from .history import History
 from .matching import (
+    AGE_GROUPS,
     FIBERS,
     WEIGHTS,
     InputError,
@@ -27,8 +30,10 @@ from .matching import (
     Skipped,
     Unit,
     Yarn,
+    check_fibers,
+    fiber_fit,
+    filter_fibers,
     find_candidates,
-    has_fiber,
     rank,
     total_yards,
 )
@@ -45,6 +50,7 @@ class State:
         db = Database(path)
         self.accounts = Accounts(db)
         self.history = History(db)
+        self.fibers = SavedFibers(db)
 
 
 @lru_cache
@@ -91,7 +97,10 @@ def current_user(request: Request) -> int:
 Client = Annotated[RavelryClient, Depends(get_client)]
 UserId = Annotated[int, Depends(current_user)]
 WeightChoice = Literal[tuple(WEIGHTS)]  # type: ignore[valid-type]
-FiberChoice = Literal[tuple(FIBERS)]  # type: ignore[valid-type]
+# Any fiber name: the list's own, or one typed in. check_fibers checks them.
+FiberChoice = Annotated[str, Query(max_length=60)]
+Percent = Annotated[float, Query(ge=0, le=100, allow_inf_nan=False)]
+AgeGroup = Literal[tuple(AGE_GROUPS)]  # type: ignore[valid-type]
 
 
 @app.exception_handler(RavelryError)
@@ -182,6 +191,7 @@ def options() -> dict:
             if key not in ("thread", "cobweb")
         ],
         "fibers": list(FIBERS),
+        "saved_fibers": [f for f in get_state().fibers.list() if f not in FIBERS],
     }
 
 
@@ -190,10 +200,12 @@ def yarns(
     client: Client,
     q: Annotated[str, Query(min_length=2, max_length=100)],
     fiber: Annotated[list[FiberChoice], Query()] = [],
+    fiber_min: Annotated[list[Percent], Query()] = [],
 ) -> dict:
+    wants = check_fibers(fiber, fiber_min)
     found = client.search_yarns(q.strip())
-    if fiber:
-        found = [y for y in found if any(has_fiber(y.fibers, f) for f in fiber)]
+    if wants:
+        found = [y for y in found if fiber_fit(y, wants)]
     return {"yarns": [_yarn_json(y) for y in found]}
 
 
@@ -210,8 +222,11 @@ def patterns(
         float | None, Query(gt=0, le=100_000, allow_inf_nan=False)
     ] = None,
     fiber: Annotated[list[FiberChoice], Query()] = [],
+    fiber_min: Annotated[list[Percent], Query()] = [],
+    include: Annotated[list[AgeGroup], Query()] = [],
     free_only: bool = False,
 ) -> dict:
+    wants = check_fibers(fiber, fiber_min)
     if (yarn_id is None) == (weight is None):
         raise InputError("Pick a yarn, or choose a yarn weight if you don't know the brand.")
 
@@ -228,9 +243,28 @@ def patterns(
     )
 
     crafts = ["knitting", "crochet"] if craft == "both" else [craft]
-    checked = client.patterns(
-        weight=weight, crafts=crafts, yards=yards, fibers=fiber, free_only=free_only
-    )
+    typed = [f for f, _ in wants if f not in FIBERS]
+    try:
+        checked = client.patterns(
+            weight=weight,
+            crafts=crafts,
+            yards=yards,
+            fibers=[f for f, _ in wants],
+            free_only=free_only,
+            include=include,
+        )
+    except RavelryError as exc:
+        # Ravelry answers a fiber name it doesn't know with an error.
+        if typed and exc.ravelry_status == 500:
+            raise _unknown_fibers(typed) from exc
+        raise
+    if typed and not checked:
+        raise _unknown_fibers(typed)
+    for name in typed:  # it found patterns, so offer it next time
+        try:
+            get_state().fibers.add(name)
+        except sqlite3.Error as exc:
+            log.error("Couldn't save the fiber %r: %s", name, exc)
     skipped = Skipped()
     candidates = find_candidates(
         checked,
@@ -239,18 +273,20 @@ def patterns(
         yards=yards,
         free_only=free_only,
         skipped=skipped,
+        include=include,
     )
     # Suggested yarns are only needed to compare fibers and brands.
     suggested = (
         client.yarns(i for p in candidates for i in p.yarn_ids) if yarn or fiber else {}
     )
+    candidates = filter_fibers(candidates, wants, suggested, skipped)
     matches = rank(
         candidates,
         yards=yards,
         yarn=yarn,
         fiber_choices=fiber,
         suggested_yarns=suggested,
-        skipped=skipped,
+        today=date.today(),
     )
     results = {
         "yards": round(yards),
@@ -267,7 +303,9 @@ def patterns(
         "yarn": f"{yarn.brand} {yarn.name}".strip() if yarn else None,
         "weight": results["weight"],
         "craft": craft,
-        "fibers": fiber,
+        "fibers": [f for f, _ in wants],
+        "fiber_min": [minimum for _, minimum in wants],
+        "include": include,
         "free_only": free_only,
     }
     try:
@@ -295,6 +333,14 @@ def past_search(user_id: UserId, search_id: int) -> dict:
     if found is None:
         raise HTTPException(404, "That saved search doesn't exist.")
     return found
+
+
+def _unknown_fibers(names: list[str]) -> InputError:
+    quoted = " or ".join(f"“{n}”" for n in names)
+    return InputError(
+        f"Ravelry found no patterns with {quoted}. "
+        "Try another spelling, or choose a fiber from the list."
+    )
 
 
 def _yarn_json(y: Yarn) -> dict:

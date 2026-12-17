@@ -14,12 +14,13 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
 from typing import Any
 
 import httpx
 
 from .config import Settings
-from .matching import FIBERS, WEIGHTS, Pattern, Yarn
+from .matching import AGE_GROUPS, AGE_TAGS, WEIGHTS, WORN, Pattern, Yarn, fiber_names
 
 BASE_URL = "https://api.ravelry.com"
 PATTERN_URL = "https://www.ravelry.com/patterns/library/"
@@ -38,9 +39,10 @@ log = logging.getLogger("uvicorn.error")
 class RavelryError(Exception):
     """A problem reaching Ravelry. The message is shown to the user."""
 
-    def __init__(self, message: str, status: int = 502) -> None:
+    def __init__(self, message: str, status: int = 502, ravelry_status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+        self.ravelry_status = ravelry_status  # what Ravelry answered, if it did
 
 
 class RavelryClient:
@@ -89,26 +91,44 @@ class RavelryClient:
         yards: float,
         fibers: Iterable[str] = (),
         free_only: bool = False,
+        include: Iterable[str] = (),
     ) -> list[Pattern]:
-        """Popular patterns likely to fit. Callers must recheck every requirement."""
+        """Popular patterns likely to fit. Callers must recheck every requirement.
+
+        Worn patterns are only searched for when `include` names an age group.
+        """
         most = max(1, math.ceil(yards))
         # Popular small patterns would fill a single search, so also ask for ones
         # that use at least half the yarn.
         ranges = (f"{max(1, most // 2)}|{most}", f"1|{most}")
+        # Worn and other patterns are searched separately, so one can't crowd out the other.
+        groups: list[dict[str, str]] = [{"pc": "+".join("-" + c for c in WORN)}]
+        include = set(include)
+        if include:
+            worn = {"pc": "|".join(WORN)}
+            if "adult" not in include:  # adult also covers patterns tagged with no age
+                worn["fit"] = "|".join(sorted(set().union(*(AGE_GROUPS[g] for g in include))))
+            groups.append(worn)
         searches = []
         for craft in crafts:  # separately, so one craft can't crowd out the other
             for yardage in ranges:
-                params = {
-                    "craft": craft,
-                    "weight": weight,
-                    "yardage": yardage,
-                    "page_size": PATTERN_PAGE_SIZE,
-                }
-                if fibers:
-                    params["fibertype"] = "|".join(sorted(set().union(*(FIBERS[f] for f in fibers))))
-                if free_only:
-                    params["availability"] = "free"
-                searches.append(params)
+                for group in groups:
+                    params = {
+                        "craft": craft,
+                        "weight": weight,
+                        "yardage": yardage,
+                        "page_size": PATTERN_PAGE_SIZE,
+                        **group,
+                    }
+                    if fibers:
+                        # "|" is or, "+" is and: wool or merino, and silk.
+                        params["fibertype"] = "+".join(
+                            "|".join(sorted(n.replace(" ", "-") for n in fiber_names(f)))
+                            for f in fibers
+                        )
+                    if free_only:
+                        params["availability"] = "free"
+                    searches.append(params)
         pages = self._parallel(lambda p: self.get("/patterns/search.json", p), searches)
         ids = [p["id"] for page in pages for p in self._list(page, "patterns")]
         return [parse_pattern(p) for p in self._details("patterns", ids)]
@@ -137,7 +157,10 @@ class RavelryClient:
         if response.status_code == 429:
             raise RavelryError("Ravelry is limiting requests. Wait a minute and try again.", 503)
         if response.status_code != 200:
-            raise RavelryError(f"Ravelry returned an error (status {response.status_code}).")
+            raise RavelryError(
+                f"Ravelry returned an error (status {response.status_code}).",
+                ravelry_status=response.status_code,
+            )
         try:
             data = response.json()
         except ValueError as exc:
@@ -195,9 +218,11 @@ class RavelryClient:
 
 def parse_yarn(raw: dict) -> Yarn:
     company = raw.get("yarn_company") or {}
-    fibers = (
-        ((f or {}).get("fiber_type") or {}).get("name") for f in raw.get("yarn_fibers") or []
-    )
+    fibers = [
+        (((f or {}).get("fiber_type") or {}).get("name"), (f or {}).get("percentage"))
+        for f in raw.get("yarn_fibers") or []
+    ]
+    percents = tuple((name.strip().lower(), _positive(pct)) for name, pct in fibers if name)
     return Yarn(
         id=raw["id"],
         name=raw.get("name") or "Unnamed yarn",
@@ -205,7 +230,8 @@ def parse_yarn(raw: dict) -> Yarn:
         weight=_weight_key(raw.get("yarn_weight")),
         yards=_positive(raw.get("yardage")),
         grams=_positive(raw.get("grams")),
-        fibers=frozenset(f.strip().lower() for f in fibers if f),
+        fibers=frozenset(name for name, _ in percents),
+        fiber_percents=percents,
         photo=_photo(raw),
     )
 
@@ -232,8 +258,15 @@ def parse_pattern(raw: dict) -> Pattern:
         projects=int(_positive(raw.get("projects_count")) or 0),
         favorites=int(_positive(raw.get("favorites_count")) or 0),
         queued=int(_positive(raw.get("queued_projects_count")) or 0),
+        comments=int(_positive(raw.get("comments_count")) or 0),
+        added=_date(raw.get("created_at")),
+        categories=tuple(_category(c) for c in raw.get("pattern_categories") or []),
+        ages=frozenset(
+            a.get("permalink") for a in raw.get("pattern_attributes") or []
+        ) & AGE_TAGS,
         free=bool(raw.get("free")),
         photo=_photo(raw),
+        permalink=permalink or "",
         url=PATTERN_URL + permalink if permalink else "",
         yarn_ids=tuple(dict.fromkeys(i for i in yarn_ids if i)),
     )
@@ -243,6 +276,23 @@ def _weight_key(raw: dict | None) -> str | None:
     """'Light Fingering' -> 'light-fingering', or None if it isn't a weight we know."""
     key = re.sub(r"[^a-z]+", "-", ((raw or {}).get("name") or "").lower()).strip("-")
     return key if key in WEIGHTS else None
+
+
+def _category(raw: dict) -> str:
+    """A category and its parents -> 'clothing/sweater/pullover'."""
+    names = []
+    while raw:
+        names.append(raw.get("permalink") or "")
+        raw = raw.get("parent") or {}
+    return "/".join(n for n in reversed(names) if n and n != "categories")
+
+
+def _date(value: Any) -> date | None:
+    """'2009/03/08 11:36:45 -0400' or '2009/03/08' -> a date."""
+    try:
+        return datetime.strptime(str(value)[:10], "%Y/%m/%d").date()
+    except ValueError:
+        return None
 
 
 def _positive(value: Any) -> float | None:

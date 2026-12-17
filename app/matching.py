@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import math
+import re
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Literal
 
 Unit = Literal["skeins", "yards", "meters", "grams"]
@@ -49,15 +53,59 @@ FIBERS: dict[str, frozenset[str]] = {
 }
 
 # Score weights, out of 100.
-POINTS_YARN_USED = 50
-POINTS_SIMILARITY = 25
+POINTS_YARN_USED = 45
+POINTS_SIMILARITY = 20
 POINTS_ALL_SIZES = 15
-POINTS_RATING = 10
+POINTS_POPULARITY = 20  # the most that everything other members do can add
 
-# A pattern with few ratings is pulled towards this average.
-TYPICAL_RATING = 3.5
-TYPICAL_RATING_VOTES = 10
+# The ideal pattern uses this share of your yarn, leaving some spare. Less earns fewer
+# points in proportion; more loses points until using all of it earns this share.
+IDEAL_USE = 0.85
+POINTS_AT_FULL_USE = 0.5
 
+# Other fibers can be typed in, like "yak": letters, spaces and hyphens.
+FIBER_NAME = re.compile(r"[a-z][a-z -]{1,29}")
+
+# Fibers wanted: a fiber name and the least percentage of the yarn it must make up (0 for
+# any amount). A yarn must have every fiber wanted.
+FiberWant = tuple[str, float]
+MAX_FIBERS = 2
+
+# Ravelry's top categories for things people wear. These patterns are left out unless one
+# of the age groups they're for is chosen.
+WORN = ("clothing", "accessories")
+
+# Age groups, and the Ravelry attributes for each. A worn pattern tagged with no age is
+# taken to be for adults, as most are.
+AGE_GROUPS: dict[str, frozenset[str]] = {
+    "baby": frozenset({"preemie", "newborn-size", "baby"}),
+    "child": frozenset({"toddler", "child", "teen"}),
+    "adult": frozenset({"adult"}),
+}
+AGE_TAGS = frozenset().union(*AGE_GROUPS.values())
+
+# Ravelry categories that come in sizes worth checking. A pattern in any of these, or
+# anything below them, has its sizes checked.
+SIZED = (
+    "clothing",
+    "accessories/hat",
+    "accessories/hands",
+    "accessories/feet-legs",
+    "accessories/neck-torso",
+)
+
+# How the popularity points are shared out, and the count that earns a full share.
+# Points grow with the logarithm of the count: going from 10 to 100 projects matters
+# as much as going from 100 to 1,000.
+PROJECTS_SHARE, PROJECTS_FULL = 11, 5_000
+FAVORITES_SHARE, FAVORITES_FULL = 5, 20_000
+QUEUES_SHARE, QUEUES_FULL = 3, 5_000
+COMMENTS_SHARE, COMMENTS_FULL = 1, 100
+
+# Projects count for half as much for every this many years they've had to build up.
+# Ravelry gives only totals, so their age is estimated from when the pattern was added,
+# as if they were spread evenly since then. Favorites, queues and comments don't fade.
+HALF_LIFE_YEARS = 5
 
 class InputError(ValueError):
     """The request can't be answered as asked. The message is shown to the user."""
@@ -72,6 +120,8 @@ class Yarn:
     yards: float | None = None  # per skein
     grams: float | None = None  # per skein
     fibers: frozenset[str] = frozenset()
+    # Each fiber with its percentage of the yarn, or None where Ravelry doesn't say.
+    fiber_percents: tuple[tuple[str, float | None], ...] = ()
     photo: str | None = None
 
 
@@ -86,21 +136,42 @@ class Pattern:
     yards_max: float | None = None
     rating: float = 0.0
     rating_count: int = 0
-    # How much Ravelry members use it. Shown, but not part of the score.
+    # What Ravelry members have done with it.
     projects: int = 0
     favorites: int = 0
     queued: int = 0
+    comments: int = 0
+    added: date | None = None  # when it was added to Ravelry
+    categories: tuple[str, ...] = ()  # like 'clothing/sweater/pullover'
+    ages: frozenset[str] = frozenset()  # AGE_TAGS it's tagged with
     free: bool = False
     photo: str | None = None
+    permalink: str = ""
     url: str = ""
     yarn_ids: tuple[int, ...] = ()  # yarns the pattern suggests
+
+    @property
+    def worn(self) -> bool:
+        """Clothing or an accessory. A pattern also in another category isn't counted."""
+        return bool(self.categories) and all(
+            c.split("/")[0] in WORN for c in self.categories
+        )
+
+    @property
+    def age_groups(self) -> set[str]:
+        groups = {g for g, tags in AGE_GROUPS.items() if self.ages & tags}
+        return groups or {"adult"}
+
+    @property
+    def sized(self) -> bool:
+        return is_sized(self.categories)
 
 
 @dataclass(frozen=True)
 class Match:
     pattern: Pattern
     score: int
-    all_sizes: bool
+    all_sizes: bool | None  # None when sizes aren't checked
     reason: str
 
 
@@ -112,8 +183,53 @@ class Skipped:
     unknown_fiber: int = 0
 
 
+def fiber_key(text: str) -> str:
+    """A fiber as typed -> the name it's known by, like ' Baby  Alpaca' -> 'baby alpaca'."""
+    key = " ".join(text.lower().split())
+    if not FIBER_NAME.fullmatch(key):
+        raise InputError("Fiber names can only use letters, spaces and hyphens, up to 30.")
+    return key
+
+
+def fiber_names(choice: str) -> frozenset[str]:
+    """The fiber names a choice accepts. One typed in accepts only itself."""
+    return FIBERS.get(choice) or frozenset({choice})
+
+
 def has_fiber(fibers: frozenset[str], choice: str) -> bool:
-    return bool(fibers & FIBERS[choice])
+    return bool(fibers & fiber_names(choice))
+
+
+def check_fibers(choices: list[str], minimums: list[float]) -> list[FiberWant]:
+    """Pair fiber choices with their least percentages, or explain what's wrong."""
+    choices = [fiber_key(c) for c in choices]
+    if len(choices) > MAX_FIBERS:
+        raise InputError(f"Choose at most {MAX_FIBERS} fibers.")
+    if len(set(choices)) < len(choices):
+        raise InputError("Choose two different fibers.")
+    if minimums and len(minimums) != len(choices):
+        raise InputError("Give a percentage for each fiber, or none.")
+    minimums = minimums or [0] * len(choices)
+    if sum(minimums) > 100:
+        raise InputError("The fiber percentages add up to more than 100%.")
+    return list(zip(choices, minimums))
+
+
+def fiber_fit(yarn: Yarn, wants: list[FiberWant]) -> bool | None:
+    """Whether the yarn has every fiber wanted, or None if Ravelry doesn't say."""
+    if not yarn.fibers:
+        return None
+    unknown = False
+    for choice, minimum in wants:
+        if not has_fiber(yarn.fibers, choice):
+            return False
+        if minimum:
+            shares = [pct for name, pct in yarn.fiber_percents if name in fiber_names(choice)]
+            if not shares or None in shares:
+                unknown = True
+            elif sum(shares) < minimum:
+                return False
+    return None if unknown else True
 
 
 def total_yards(
@@ -164,16 +280,41 @@ def find_candidates(
     yards: float,
     free_only: bool,
     skipped: Skipped,
+    include: Collection[str] = (),
 ) -> list[Pattern]:
-    """Keep patterns meeting every requirement except fiber, which needs yarn details."""
+    """Keep patterns meeting every requirement except fiber, which needs yarn details.
+
+    Worn patterns are kept only if they're for one of the age groups in `include`.
+    """
     kept = []
     for p in patterns:
         if p.weight != weight or p.craft not in crafts or (free_only and not p.free):
+            continue
+        if p.worn and not p.age_groups & set(include):
             continue
         if not p.yards_min:
             skipped.unknown_yardage += 1
         elif p.yards_min <= yards:
             kept.append(p)
+    return kept
+
+
+def filter_fibers(
+    patterns: list[Pattern],
+    wants: list[FiberWant],
+    suggested_yarns: Mapping[int, Yarn],
+    skipped: Skipped,
+) -> list[Pattern]:
+    """Keep patterns with a suggested yarn that has every fiber wanted."""
+    if not wants:
+        return patterns
+    kept = []
+    for p in patterns:
+        fits = [fiber_fit(y, wants) for y in _suggested(p, suggested_yarns)]
+        if True in fits:
+            kept.append(p)
+        elif False not in fits:
+            skipped.unknown_fiber += 1
     return kept
 
 
@@ -183,22 +324,48 @@ def rank(
     yards: float,
     yarn: Yarn | None,
     fiber_choices: list[str],
-    suggested_yarns: dict[int, Yarn],
-    skipped: Skipped,
+    suggested_yarns: Mapping[int, Yarn],
+    today: date,
 ) -> list[Match]:
-    """Apply the fiber filter, score what's left, and sort best match first."""
-    matches = []
-    for p in patterns:
-        suggested = [suggested_yarns[i] for i in p.yarn_ids if i in suggested_yarns]
-        if fiber_choices:
-            known = [y for y in suggested if y.fibers]
-            if not known:
-                skipped.unknown_fiber += 1
-                continue
-            if not any(has_fiber(y.fibers, c) for y in known for c in fiber_choices):
-                continue
-        matches.append(_score(p, yards, yarn, fiber_choices, suggested))
-    return sorted(matches, key=lambda m: (-m.score, -m.pattern.rating_count, m.pattern.name))
+    """Score every pattern and sort best match first."""
+    matches = [
+        _score(p, yards, yarn, fiber_choices, _suggested(p, suggested_yarns), today)
+        for p in patterns
+    ]
+    return sorted(matches, key=lambda m: (-m.score, -m.pattern.projects, m.pattern.name))
+
+
+def popularity(p: Pattern, today: date) -> float:
+    """Points for what Ravelry members have done, from 0 to POINTS_POPULARITY."""
+
+    def share(points: float, count: int, full: int) -> float:
+        return points * min(1.0, math.log1p(count) / math.log1p(full))
+
+    # Spread evenly since the pattern was added, half its projects are this old or more.
+    years = max(0, (today - p.added).days) / 365.25 / 2 if p.added else 0
+    total = (
+        share(PROJECTS_SHARE, p.projects, PROJECTS_FULL) * 0.5 ** (years / HALF_LIFE_YEARS)
+        + share(FAVORITES_SHARE, p.favorites, FAVORITES_FULL)
+        + share(QUEUES_SHARE, p.queued, QUEUES_FULL)
+        + share(COMMENTS_SHARE, p.comments, COMMENTS_FULL)
+    )
+    return min(POINTS_POPULARITY, total)
+
+
+def is_sized(categories: Collection[str]) -> bool:
+    """True if any category, like 'clothing/sweater/pullover', comes in sizes."""
+    return any(c == a or c.startswith(a + "/") for c in categories for a in SIZED)
+
+
+def use_points(used: float) -> float:
+    """Share of the yarn-use points, 0 to 1, for using this share of your yarn."""
+    if used <= IDEAL_USE:
+        return used / IDEAL_USE
+    return 1 - (1 - POINTS_AT_FULL_USE) * (used - IDEAL_USE) / (1 - IDEAL_USE)
+
+
+def _suggested(p: Pattern, yarns: Mapping[int, Yarn]) -> list[Yarn]:
+    return [yarns[i] for i in p.yarn_ids if i in yarns]
 
 
 def _similarity(
@@ -227,28 +394,35 @@ def _score(
     yarn: Yarn | None,
     fiber_choices: list[str],
     suggested: list[Yarn],
+    today: date,
 ) -> Match:
     smallest = p.yards_min or 0.0
     largest = max(p.yards_max or smallest, smallest)
-    all_sizes = largest <= yards
-    used = (largest if all_sizes else smallest) / yards
+    if p.sized:
+        all_sizes: bool | None = largest <= yards
+        used = (largest if all_sizes else smallest) / yards
+    else:
+        # Sizes don't matter, so judge it by whichever version suits your yarn best.
+        all_sizes = None
+        used = max((y / yards for y in (smallest, largest) if y <= yards), key=use_points)
 
-    rating = (p.rating * p.rating_count + TYPICAL_RATING * TYPICAL_RATING_VOTES) / (
-        p.rating_count + TYPICAL_RATING_VOTES
-    )
-    score = (
-        POINTS_YARN_USED * used + POINTS_ALL_SIZES * all_sizes + POINTS_RATING * rating / 5
-    )
+    score = POINTS_YARN_USED * use_points(used) + popularity(p, today)
+    possible = 100
+    if p.sized:
+        score += POINTS_ALL_SIZES * all_sizes
+    else:
+        possible -= POINTS_ALL_SIZES
     similarity = _similarity(p, yarn, fiber_choices, suggested)
     if similarity is None:
-        score *= 100 / (100 - POINTS_SIMILARITY)
+        possible -= POINTS_SIMILARITY
     else:
         score += POINTS_SIMILARITY * similarity
+    score *= 100 / possible
 
     percent = round(used * 100)
-    if not all_sizes:
+    if all_sizes is False:
         reason = f"Smallest size uses {percent}% of your yarn, larger sizes may need more"
-    elif largest > smallest:
+    elif all_sizes and largest > smallest:
         reason = f"Uses up to {percent}% of your yarn, all sizes fit"
     else:
         reason = f"Uses {percent}% of your yarn"

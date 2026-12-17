@@ -1,4 +1,4 @@
-"""The local SQLite file holding accounts, sessions and past searches."""
+"""The local SQLite file holding accounts, sessions, past searches and typed-in fibers."""
 
 from __future__ import annotations
 
@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS searches (
     results TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS searches_by_user ON searches (user_id, id);
+CREATE TABLE IF NOT EXISTS fibers (
+    name TEXT PRIMARY KEY,
+    added_at TEXT NOT NULL
+);
 """
 
 

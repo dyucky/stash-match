@@ -84,8 +84,32 @@
         <h2>Narrow it down</h2>
         <fieldset>
           <legend>Fiber content</legend>
-          <div id="fibers" class="chips"></div>
-          <p class="note">Optional. Matches any fiber you choose. Wool includes merino.</p>
+          <div class="fiber">
+            <select id="fiber-1" aria-label="First fiber"><option value="">Any fiber</option></select>
+            <input id="custom-1" type="text" maxlength="30" autocomplete="off" placeholder="Type a fiber, like yak" aria-label="First fiber name" hidden>
+            <div class="percent" hidden>
+              <label for="percent-1">At least</label>
+              <input id="percent-1" type="range" min="0" max="100" step="5" value="0">
+              <output for="percent-1">any amount</output>
+            </div>
+          </div>
+          <div class="fiber" hidden>
+            <select id="fiber-2" aria-label="Second fiber"><option value="">No second fiber</option></select>
+            <input id="custom-2" type="text" maxlength="30" autocomplete="off" placeholder="Type a fiber, like yak" aria-label="Second fiber name" hidden>
+            <div class="percent" hidden>
+              <label for="percent-2">At least</label>
+              <input id="percent-2" type="range" min="0" max="100" step="5" value="0">
+              <output for="percent-2">any amount</output>
+            </div>
+          </div>
+          <p class="note">Optional. With two fibers, the yarn must have both. Wool includes merino. A fiber you type is added to the list once it finds patterns.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Apparel and accessories</legend>
+          <p class="note">Left out unless you tick who they're for.</p>
+          <label class="check"><input type="checkbox" name="include" value="baby"> Include baby apparel and accessories</label>
+          <label class="check"><input type="checkbox" name="include" value="child"> Include child apparel and accessories</label>
+          <label class="check"><input type="checkbox" name="include" value="adult"> Include adult apparel and accessories</label>
         </fieldset>
         <label class="check"><input id="free" type="checkbox"> Free patterns only</label>
         <button id="go" type="submit">Find patterns</button>
