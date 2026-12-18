@@ -34,7 +34,7 @@ function card(m) {
     el("h3", {}, title),
     el("p", { className: "meta", textContent: m.designer ? `by ${m.designer}` : "" }),
     el("p", { textContent: m.reason }),
-    el("p", { className: "meta", textContent: `${craft}, ${yardsText(m)}, ${m.free ? "free" : "paid"}, ${rating}` }),
+    el("p", { className: "meta", textContent: `${craft}, ${yardsText(m)}, ${m.free ? "free" : "paid"}${m.available === false ? ", discontinued" : m.print_only ? ", print only" : ""}, ${rating}` }),
     el("p", { className: "meta", textContent: usageText(m) }));
 }
 

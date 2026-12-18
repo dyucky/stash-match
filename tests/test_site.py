@@ -8,7 +8,7 @@ from app.config import Settings
 from app.main import app, get_client
 from app.ravelry import RavelryClient
 
-from .fake_ravelry import FakeRavelry
+from .fake_ravelry import FakeRavelry, pattern
 
 
 @pytest.fixture
@@ -85,6 +85,27 @@ def test_a_typed_fiber_that_finds_nothing_is_not_saved(site, fake):
 def test_other_ravelry_errors_are_not_blamed_on_the_fiber(site):
     response = search(site(FakeRavelry(status=500)), weight="worsted", unit="yards", amount=300, fiber="wool")
     assert response.status_code == 502
+
+
+def test_discontinued_and_print_only_patterns(site):
+    gone = {"pattern_not_available": True}
+    shop = {"pattern_not_available": False, "pattern_source": {"out_of_print": False}}
+    patterns = [
+        pattern(1, "Download Hat", 500, downloadable=True, printings=[shop]),
+        pattern(2, "Book Hat", 500, downloadable=False, printings=[shop]),
+        pattern(3, "Lost Hat", 500, downloadable=True, printings=[gone]),
+    ]
+    http = site(FakeRavelry(patterns=patterns))
+    shown = search(http, yarn_id=1).json()["matches"]
+    assert [(m["name"], m["print_only"]) for m in shown] == [("Download Hat", False), ("Book Hat", True)]
+    assert shown[0]["score"] - shown[1]["score"] == 10
+    assert shown[1]["reason"].endswith(", in print only")
+    every = search(http, yarn_id=1, discontinued=True).json()["matches"]
+    assert {m["name"]: m["available"] for m in every} == {
+        "Download Hat": True,
+        "Book Hat": True,
+        "Lost Hat": False,
+    }
 
 
 def test_fibers_with_percentages(site):
@@ -187,6 +208,7 @@ def test_searches_are_saved_with_their_results(site):
         "fiber_min": [0],
         "include": [],
         "free_only": False,
+        "discontinued": False,
     }
     # Reopening must not need Ravelry.
     offline = site(FakeRavelry(status=500))

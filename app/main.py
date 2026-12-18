@@ -225,6 +225,7 @@ def patterns(
     fiber_min: Annotated[list[Percent], Query()] = [],
     include: Annotated[list[AgeGroup], Query()] = [],
     free_only: bool = False,
+    discontinued: bool = False,
 ) -> dict:
     wants = check_fibers(fiber, fiber_min)
     if (yarn_id is None) == (weight is None):
@@ -252,6 +253,7 @@ def patterns(
             fibers=[f for f, _ in wants],
             free_only=free_only,
             include=include,
+            discontinued=discontinued,
         )
     except RavelryError as exc:
         # Ravelry answers a fiber name it doesn't know with an error.
@@ -274,6 +276,7 @@ def patterns(
         free_only=free_only,
         skipped=skipped,
         include=include,
+        discontinued=discontinued,
     )
     # Suggested yarns are only needed to compare fibers and brands.
     suggested = (
@@ -307,6 +310,7 @@ def patterns(
         "fiber_min": [minimum for _, minimum in wants],
         "include": include,
         "free_only": free_only,
+        "discontinued": discontinued,
     }
     try:
         get_state().history.save(user_id, search, results)
@@ -371,6 +375,8 @@ def _match_json(m: Match) -> dict:
         "favorites": p.favorites,
         "queued": p.queued,
         "free": p.free,
+        "print_only": p.print_only,
+        "available": p.available,
         "photo": p.photo,
         "url": p.url,
         "score": m.score,

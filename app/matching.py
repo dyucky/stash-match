@@ -56,6 +56,8 @@ FIBERS: dict[str, frozenset[str]] = {
 POINTS_YARN_USED = 45
 POINTS_SIMILARITY = 20
 POINTS_ALL_SIZES = 15
+# Taken off a pattern that can be bought only in print, not downloaded.
+POINTS_OFF_PRINT_ONLY = 10
 POINTS_POPULARITY = 20  # the most that everything other members do can add
 
 # The ideal pattern uses this share of your yarn, leaving some spare. Less earns fewer
@@ -149,6 +151,12 @@ class Pattern:
     permalink: str = ""
     url: str = ""
     yarn_ids: tuple[int, ...] = ()  # yarns the pattern suggests
+    available: bool = True  # False once discontinued: no source still has it
+    downloadable: bool = True
+
+    @property
+    def print_only(self) -> bool:
+        return self.available and not self.downloadable
 
     @property
     def worn(self) -> bool:
@@ -281,14 +289,18 @@ def find_candidates(
     free_only: bool,
     skipped: Skipped,
     include: Collection[str] = (),
+    discontinued: bool = False,
 ) -> list[Pattern]:
     """Keep patterns meeting every requirement except fiber, which needs yarn details.
 
-    Worn patterns are kept only if they're for one of the age groups in `include`.
+    Worn patterns are kept only if they're for one of the age groups in `include`, and
+    discontinued ones only if `discontinued` is set.
     """
     kept = []
     for p in patterns:
         if p.weight != weight or p.craft not in crafts or (free_only and not p.free):
+            continue
+        if not (p.available or discontinued):
             continue
         if p.worn and not p.age_groups & set(include):
             continue
@@ -418,6 +430,8 @@ def _score(
     else:
         score += POINTS_SIMILARITY * similarity
     score *= 100 / possible
+    if p.print_only:
+        score = max(0.0, score - POINTS_OFF_PRINT_ONLY)
 
     percent = round(used * 100)
     if all_sizes is False:
@@ -428,4 +442,8 @@ def _score(
         reason = f"Uses {percent}% of your yarn"
     if yarn and yarn.id in p.yarn_ids:
         reason += ", suggests your yarn"
+    if not p.available:
+        reason += ", discontinued"
+    elif p.print_only:
+        reason += ", in print only"
     return Match(p, round(score), all_sizes, reason)

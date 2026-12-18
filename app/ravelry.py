@@ -92,11 +92,16 @@ class RavelryClient:
         fibers: Iterable[str] = (),
         free_only: bool = False,
         include: Iterable[str] = (),
+        discontinued: bool = False,
     ) -> list[Pattern]:
         """Popular patterns likely to fit. Callers must recheck every requirement.
 
-        Worn patterns are only searched for when `include` names an age group.
+        Worn patterns are only searched for when `include` names an age group, and
+        discontinued ones when `discontinued` is set.
         """
+        availability = ["free"] if free_only else []
+        if not discontinued:
+            availability.append("-discontinued")
         most = max(1, math.ceil(yards))
         # Popular small patterns would fill a single search, so also ask for ones
         # that use at least half the yarn.
@@ -126,8 +131,8 @@ class RavelryClient:
                             "|".join(sorted(n.replace(" ", "-") for n in fiber_names(f)))
                             for f in fibers
                         )
-                    if free_only:
-                        params["availability"] = "free"
+                    if availability:
+                        params["availability"] = "+".join(availability)
                     searches.append(params)
         pages = self._parallel(lambda p: self.get("/patterns/search.json", p), searches)
         ids = [p["id"] for page in pages for p in self._list(page, "patterns")]
@@ -269,6 +274,22 @@ def parse_pattern(raw: dict) -> Pattern:
         permalink=permalink or "",
         url=PATTERN_URL + permalink if permalink else "",
         yarn_ids=tuple(dict.fromkeys(i for i in yarn_ids if i)),
+        available=_available(raw),
+        # Ravelry's flag isn't always cleared when a pattern is discontinued.
+        downloadable=raw.get("downloadable") is not False,
+    )
+
+
+def _available(raw: dict) -> bool:
+    """Whether any book, site or shop still has the pattern. Ravelry lists each as a
+    printing; a pattern is discontinued once every one is unavailable or out of print."""
+    printings = raw.get("printings")
+    if not printings:
+        return True  # nothing says otherwise
+    return any(
+        not p.get("pattern_not_available")
+        and not (p.get("pattern_source") or {}).get("out_of_print")
+        for p in printings
     )
 
 

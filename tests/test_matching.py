@@ -4,6 +4,7 @@ import pytest
 
 from app.matching import (
     InputError as _InputError,
+    POINTS_OFF_PRINT_ONLY,
     POINTS_POPULARITY,
     InputError,
     Pattern,
@@ -306,6 +307,25 @@ def test_a_typed_fiber_matches_only_itself():
 
 
 SWEATER = ("clothing/sweater/pullover",)
+
+
+def test_discontinued_patterns_are_left_out_unless_asked_for():
+    patterns = [pat(1), pat(2, available=False)]
+    assert candidates(patterns)[0] == [1]
+    assert candidates(patterns, discontinued=True)[0] == [1, 2]
+
+
+def test_print_only_patterns_lose_points():
+    download, book = pat(1, 561), pat(2, 561, downloadable=False)
+    (a,), _ = ranked([download])
+    (b,), _ = ranked([book])
+    assert a.score - b.score == POINTS_OFF_PRINT_ONLY
+    assert b.reason == "Uses 85% of your yarn, in print only"
+    (gone,), _ = ranked([pat(3, 561, available=False, downloadable=False)])
+    assert gone.score == a.score  # not print only: it can't be bought at all
+    assert gone.reason == "Uses 85% of your yarn, discontinued"
+    (poor,), _ = ranked([pat(4, 10, downloadable=False)], yards=10**6)
+    assert poor.score == 0
 
 
 def test_apparel_and_accessories_are_left_out_by_default():
