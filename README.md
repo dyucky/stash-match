@@ -27,10 +27,14 @@ who they're for: baby (preemie, newborn and baby sizes), child (toddler, child a
 Ravelry tags most patterns with ages; one with no age tag counts as adult. A pattern that's also in
 another category, such as home decor, isn't counted as apparel.
 
-You can choose up to two fibers. The pattern's suggested yarn must have every fiber chosen, and at
+When you pick a specific yarn, its own fiber content is used and the fiber options are hidden.
+Without one, you can choose up to two fibers. The pattern's suggested yarn must have every fiber chosen, and at
 least the percentage set on its slider, if any. Patterns whose yarn content Ravelry doesn't give are
 left out and counted. You can also type a fiber that isn't listed. If Ravelry finds patterns with
 it, it's added to the list for everyone on the site; if not, you're asked to check the spelling.
+
+Discontinued patterns, which no book, website or shop still has, are left out unless you tick
+"Include discontinued patterns".
 
 What's left is scored out of 100:
 
@@ -49,6 +53,8 @@ Using 85% leaves some yarn spare. Less earns fewer points in proportion, and usi
 half. Apparel is anything Ravelry lists under clothing, hats, mittens and gloves, socks and legwear,
 or scarves, shawls and cowls. Other patterns aren't checked for sizes and are judged by whichever
 version suits your yarn best.
+
+A pattern that can only be bought in print, not downloaded, loses 10 points.
 
 When a part doesn't apply, such as sizes for a blanket or yarn similarity when the brand is unknown
 and no fiber is chosen, the other parts are scaled up to 100. The points are constants in

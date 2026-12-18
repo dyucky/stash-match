@@ -7,8 +7,12 @@ const OTHER = "other"; // the "Type another fiber" choice
 const fiberName = (n) => ($(`fiber-${n}`).value === OTHER ? $(`custom-${n}`).value.trim() : $(`fiber-${n}`).value);
 const capital = (f) => f[0].toUpperCase() + f.slice(1);
 
+// A specific yarn says its own fiber content, so fibers are only chosen without one.
+const yarnChosen = () => !$("no-brand").checked && Boolean(document.querySelector("#yarns :checked"));
+
 // The fibers chosen, each with the least percentage wanted (0 for any amount).
 function chosenFibers() {
+  if (yarnChosen()) return [];
   return [1, 2]
     .map((n) => ({ fiber: fiberName(n), min: Number($(`percent-${n}`).value), typed: $(`fiber-${n}`).value === OTHER }))
     .filter((f) => f.fiber);
@@ -71,6 +75,7 @@ function updateForm() {
   $("unknown").hidden = !unknown;
   $("per-skein").hidden = !(unknown && $("unit").value === "skeins");
   $("estimate-note").hidden = !(unknown && $("unit").value === "grams");
+  $("fiber-box").hidden = yarnChosen();
 }
 
 function yarnRow(yarn, keepId) {
@@ -87,6 +92,7 @@ async function searchYarns() {
   const keepId = document.querySelector("#yarns :checked")?.value;
   if (q.length < 2) {
     $("yarns").replaceChildren();
+    updateForm();
     $("yarn-status").textContent = "Type a brand, then pick your yarn from the list.";
     return;
   }
@@ -97,12 +103,14 @@ async function searchYarns() {
     const { yarns } = await getJson(`api/yarns?${params}`);
     if (id !== yarnSearch) return;
     $("yarns").replaceChildren(...yarns.map((y) => yarnRow(y, keepId)));
+    updateForm();
     $("yarn-status").textContent = yarns.length
       ? "Pick your yarn. Add its name to the search if it isn't listed."
       : "No yarns found. Check the spelling, or tick the box below.";
   } catch (error) {
     if (id !== yarnSearch) return;
     $("yarns").replaceChildren();
+    updateForm();
     $("yarn-status").textContent = error.message;
   }
 }
@@ -116,7 +124,7 @@ async function findPatterns(event) {
   if (!unknown && !yarn) return showMessage("Pick a yarn first, or tick “I don't know the brand”.");
   if (!(Number($("amount").value) > 0)) return showMessage("Enter an amount greater than zero.");
   const fibers = chosenFibers();
-  if ([1, 2].some((n) => $(`fiber-${n}`).value === OTHER && !fiberName(n))) return showMessage("Type a fiber name, or choose one from the list.");
+  if (!yarnChosen() && [1, 2].some((n) => $(`fiber-${n}`).value === OTHER && !fiberName(n))) return showMessage("Type a fiber name, or choose one from the list.");
   if (fibers.length === 2 && fibers[0].fiber.toLowerCase() === fibers[1].fiber.toLowerCase()) return showMessage("Choose two different fibers.");
 
   const params = new URLSearchParams({
@@ -124,6 +132,7 @@ async function findPatterns(event) {
     unit: $("unit").value,
     craft: document.querySelector("[name=craft]:checked").value,
     free_only: $("free").checked,
+    discontinued: $("discontinued").checked,
   });
   params.set(unknown ? "weight" : "yarn_id", unknown ? $("weight").value : yarn.value);
   document.querySelectorAll("[name=include]:checked").forEach((box) => params.append("include", box.value));
@@ -147,6 +156,7 @@ async function findPatterns(event) {
 async function start() {
   $("form").addEventListener("submit", findPatterns);
   $("no-brand").addEventListener("change", updateForm);
+  $("yarns").addEventListener("change", updateForm);
   $("unit").addEventListener("change", updateForm);
   for (const n of [1, 2]) {
     $(`fiber-${n}`).addEventListener("change", () => {

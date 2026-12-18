@@ -56,7 +56,7 @@ def test_each_craft_is_searched_separately_with_every_filter():
     assert {s["weight"] for s in searches} == {"worsted"}
     assert {s["yardage"] for s in searches} == {"330|660", "1|660"}
     assert {s["fibertype"] for s in searches} == {"merino|wool+silk"}  # (wool or merino) and silk
-    assert {s["availability"] for s in searches} == {"free"}
+    assert {s["availability"] for s in searches} == {"free+-discontinued"}
     assert {s["pc"] for s in searches} == {"-clothing+-accessories"}  # no apparel by default
     assert len({p.id for p in found}) == len(found)
 
@@ -73,6 +73,32 @@ def test_apparel_is_searched_separately_for_the_ages_chosen(include, fit):
     assert len(worn) == 2 and len(searches) == 4
     # Adult also covers patterns with no age tag, so it isn't limited by age.
     assert {s.get("fit") for s in worn} == {fit}
+
+
+def test_discontinued_patterns_can_be_searched_for():
+    client, fake = make()
+    client.patterns(weight="worsted", crafts=["knitting"], yards=600, discontinued=True)
+    assert not any("availability" in r.url.params for r in fake.requests)
+
+
+def printing(not_available=False, out_of_print=False):
+    return {"pattern_not_available": not_available, "pattern_source": {"out_of_print": out_of_print}}
+
+
+@pytest.mark.parametrize(
+    ("extra", "available", "print_only"),
+    [
+        ({}, True, False),  # nothing says otherwise
+        ({"downloadable": True, "printings": [printing()]}, True, False),
+        ({"downloadable": False, "printings": [printing()]}, True, True),
+        ({"downloadable": True, "printings": [printing(out_of_print=True), printing()]}, True, False),
+        ({"downloadable": True, "printings": [printing(out_of_print=True)]}, False, False),
+        ({"downloadable": False, "printings": [printing(not_available=True)]}, False, False),
+    ],
+)
+def test_availability_comes_from_the_printings(extra, available, print_only):
+    p = parse_pattern(pattern(1, "Hat", 200, **extra))
+    assert (p.available, p.print_only) == (available, print_only)
 
 
 def test_patterns_keep_their_categories_and_ages():

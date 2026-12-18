@@ -18,6 +18,7 @@ function filters(s) {
   }
   if (s.include) parts.push(s.include.length ? `${s.include.join(", ")} apparel` : "no apparel");
   if (s.free_only) parts.push("free only");
+  if (s.discontinued) parts.push("discontinued too");
   return parts.join(", ");
 }
 
