@@ -9,6 +9,7 @@ from app.auth import (
     MAX_FAILURES,
     SESSION_SECONDS,
     Accounts,
+    AccountTaken,
     TooManyAttempts,
     hash_password,
     password_matches,
@@ -160,7 +161,7 @@ def test_resetting_a_password_signs_out_everywhere(accounts):
 
 
 def test_usernames_are_unique(accounts):
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(AccountTaken, match="username is taken"):
         accounts.create("Sample", PASSWORD)
 
 

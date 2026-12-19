@@ -33,6 +33,14 @@ function showMessage(text) {
   $("message").hidden = !text;
 }
 
+// Only the owner sees the link to the accounts page.
+if ($("users-link").hidden) {
+  fetch("api/me")
+    .then((response) => (response.ok ? response.json() : {}))
+    .then(({ owner }) => { $("users-link").hidden = !owner; })
+    .catch(() => {});
+}
+
 $("sign-out").addEventListener("click", async () => {
   try {
     await fetch("api/logout", { method: "POST" });

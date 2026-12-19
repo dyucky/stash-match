@@ -111,6 +111,11 @@ footer { color: var(--soft); font-size: 14px; }
 #problem { margin: 12px 0 0; font-weight: 600; }
 #problem:empty { display: none; }
 
+.accounts { list-style: none; padding: 0; margin: 8px 0 0; }
+.accounts li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.accounts span { color: var(--soft); }
+#create section { max-width: 480px; }
+#create button { margin-top: 16px; }
 .marks { display: flex; gap: 8px; margin-top: 10px; }
 .mark { min-height: 40px; padding: 0 16px; font-size: 15px; color: var(--ink, inherit); background: transparent; border: 1px solid var(--line); }
 .mark.like[aria-pressed="true"] { color: var(--on-action); background: var(--action); border-color: var(--action); }

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -29,6 +31,41 @@ SCRYPT = {"n": 2**15, "r": 8, "p": 3, "maxmem": 64 * 1024 * 1024}
 
 class TooManyAttempts(Exception):
     pass
+
+
+class AccountError(ValueError):
+    """Account details that can't be used. The message is shown to the user."""
+
+
+class AccountTaken(AccountError):
+    pass
+
+
+# One part of an address: letters, digits and the symbols allowed before the @.
+_LOCAL = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*")
+_LABEL = re.compile(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+
+
+def check_email(text: str) -> str:
+    """A usable email address, with its domain in lower case, or AccountError.
+
+    Checks the form only, such as name@example.com. It doesn't check the mailbox exists.
+    """
+    address = text.strip()
+    local, at, domain = address.rpartition("@")
+    labels = domain.split(".")
+    if not (
+        at
+        and len(address) <= 254
+        and len(local) <= 64
+        and _LOCAL.fullmatch(local)
+        and len(labels) >= 2
+        and all(_LABEL.fullmatch(label) for label in labels)
+        and labels[-1].isalpha()
+        and len(labels[-1]) >= 2
+    ):
+        raise AccountError("Enter a valid email address, like name@example.com.")
+    return f"{local}@{domain.lower()}"
 
 
 def hash_password(password: str) -> str:
@@ -62,12 +99,39 @@ class Accounts:
         with self._db.open() as db:
             return db.execute("SELECT 1 FROM users").fetchone() is not None
 
-    def create(self, username: str, password: str) -> None:
+    def create(self, username: str, password: str, email: str | None = None) -> None:
+        """Add an account. AccountTaken if the username or email is in use.
+
+        Both are compared ignoring case. `email` must already be checked.
+        """
         with self._db.open() as db:
-            db.execute(
-                "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
-                (username, hash_password(password), now_text()),
-            )
+            if db.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+                raise AccountTaken("That username is taken. Choose another.")
+            if email and db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+                raise AccountTaken("That email address is already in use.")
+            try:
+                db.execute(
+                    "INSERT INTO users (username, password_hash, created_at, email)"
+                    " VALUES (?, ?, ?, ?)",
+                    (username, hash_password(password), now_text(), email),
+                )
+            except sqlite3.IntegrityError as exc:  # added by someone else just now
+                raise AccountTaken("That username or email address is already in use.") from exc
+
+    def is_owner(self, user_id: int) -> bool:
+        """The owner is the first account made. Only they can add accounts."""
+        with self._db.open() as db:
+            return db.execute("SELECT MIN(id) FROM users").fetchone()[0] == user_id
+
+    def username(self, user_id: int) -> str:
+        with self._db.open() as db:
+            return db.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()[0]
+
+    def list(self) -> list[dict]:
+        """Every account, oldest first, without password hashes."""
+        with self._db.open() as db:
+            rows = db.execute("SELECT username, email, created_at FROM users ORDER BY id")
+            return [dict(row) for row in rows]
 
     def create_first(self, username: str, password: str) -> bool:
         """Create the owner's account. False if any account exists.

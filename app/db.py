@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    email TEXT COLLATE NOCASE
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -49,6 +50,7 @@ class Database:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.open() as db:
             db.executescript(SCHEMA)
+            _upgrade(db)
 
     @contextmanager
     def open(self) -> Iterator[sqlite3.Connection]:
@@ -61,6 +63,14 @@ class Database:
             db.execute("PRAGMA foreign_keys = ON")
             with db:
                 yield db
+
+
+def _upgrade(db: sqlite3.Connection) -> None:
+    """Bring a database from an earlier version up to date."""
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+    if "email" not in columns:
+        db.execute("ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_by_email ON users (email)")
 
 
 def now_text() -> str:

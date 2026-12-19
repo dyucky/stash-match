@@ -17,6 +17,13 @@ The site runs in a Docker container, defined in `Dockerfile` and `docker-compose
 search history live in the `data` volume, and the Ravelry keys are read from `.env` when the
 container starts. It will eventually be at dyucky.com/stash-match.
 
+## Accounts
+
+The first account is the owner's. Only the owner can add more, on the Accounts page, with a
+username, email address and password of any length. Usernames and email addresses must be unique, ignoring case.
+Each new account is emailed to the owner, if outgoing mail is set up in `.env` (see
+`.env.example`); the account is made either way, and the page says whether the email went.
+
 ## How matching works
 
 A pattern must match the yarn weight, the craft, any fiber or free-only filter, and need no more
@@ -72,6 +79,7 @@ page says when yardage is an estimate.
 | `app/ravelry.py` | Everything that talks to Ravelry |
 | `app/matching.py` | Unit conversion, filters and scoring |
 | `app/auth.py`, `app/history.py`, `app/db.py` | Accounts, saved searches, SQLite |
+| `app/mail.py` | Email alerts to the owner |
 | `static/` | The pages, in plain HTML, CSS and JavaScript |
 | `scripts/check_api.py` | Checks the live Ravelry API still behaves as expected |
 

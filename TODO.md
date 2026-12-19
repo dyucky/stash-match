@@ -2,10 +2,12 @@
 
 ## Accounts
 
-- [ ] **Create new users.** Let other people have their own accounts. Accounts, sessions and
-      search history are already stored per user, and `Accounts.create` in `app/auth.py` can add
-      one. Still needed: a way for the owner to add and remove people, and for people to change
-      their own password. The create-account page only makes the first account until then.
+- [x] **Create new users.** The owner (the first account) adds accounts on the Accounts page,
+      with a username, email address and password, and is emailed about each one.
+- [ ] **Manage accounts.** Still needed: removing accounts, and letting people change their own
+      password. Until then, `scripts/set_login.py` resets the owner's password only.
+- [ ] **Open sign-up to others, if wanted.** Today only the owner can add accounts, because every
+      account searches with the owner's Ravelry keys. Opening it needs the item below first.
 - [ ] **Make each user use their own Ravelry keys.** Today every search uses the one set in
       `.env`. Still needed: a settings page to enter keys, encrypted storage for them, a
       `RavelryClient` (and cache) per user, and a clear message when a user has no keys yet.
