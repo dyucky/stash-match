@@ -116,3 +116,8 @@ footer { color: var(--soft); font-size: 14px; }
 .accounts span { color: var(--soft); }
 #create section { max-width: 480px; }
 #create button { margin-top: 16px; }
+.marks { display: flex; gap: 8px; margin-top: 10px; }
+.mark { min-height: 40px; padding: 0 16px; font-size: 15px; color: var(--ink, inherit); background: transparent; border: 1px solid var(--line); }
+.mark.like[aria-pressed="true"] { color: var(--on-action); background: var(--action); border-color: var(--action); }
+.card.liked .photo { outline: 3px solid var(--action); outline-offset: -3px; }
+button.link { min-height: 0; padding: 0; color: var(--action); background: none; text-decoration: underline; font-weight: 400; }
