@@ -110,3 +110,9 @@ footer { color: var(--soft); font-size: 14px; }
 .login h1 { font-size: 36px; margin-bottom: 20px; }
 #problem { margin: 12px 0 0; font-weight: 600; }
 #problem:empty { display: none; }
+
+.marks { display: flex; gap: 8px; margin-top: 10px; }
+.mark { min-height: 40px; padding: 0 16px; font-size: 15px; color: var(--ink, inherit); background: transparent; border: 1px solid var(--line); }
+.mark.like[aria-pressed="true"] { color: var(--on-action); background: var(--action); border-color: var(--action); }
+.card.liked .photo { outline: 3px solid var(--action); outline-offset: -3px; }
+button.link { min-height: 0; padding: 0; color: var(--action); background: none; text-decoration: underline; font-weight: 400; }
