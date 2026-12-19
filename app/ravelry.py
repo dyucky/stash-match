@@ -92,20 +92,22 @@ class RavelryClient:
         fibers: Iterable[str] = (),
         free_only: bool = False,
         include: Iterable[str] = (),
-        discontinued: bool = False,
+        yarn: str = "",
     ) -> list[Pattern]:
         """Popular patterns likely to fit. Callers must recheck every requirement.
 
-        Worn patterns are only searched for when `include` names an age group, and
-        discontinued ones when `discontinued` is set.
+        Worn patterns are only searched for when `include` names an age group. With a
+        yarn's permalink, patterns suggesting that yarn are also searched for.
+        Discontinued patterns aren't searched for.
         """
         availability = ["free"] if free_only else []
-        if not discontinued:
-            availability.append("-discontinued")
+        availability.append("-discontinued")
         most = max(1, math.ceil(yards))
         # Popular small patterns would fill a single search, so also ask for ones
         # that use at least half the yarn.
-        ranges = (f"{max(1, most // 2)}|{most}", f"1|{most}")
+        ranges = [{"yardage": f"{max(1, most // 2)}|{most}"}, {"yardage": f"1|{most}"}]
+        if yarn:  # the yarn's own patterns, which a search by weight may not reach
+            ranges.append({"yardage": f"1|{most}", "yarn": yarn})
         # Worn and other patterns are searched separately, so one can't crowd out the other.
         groups: list[dict[str, str]] = [{"pc": "+".join("-" + c for c in WORN)}]
         include = set(include)
@@ -121,7 +123,7 @@ class RavelryClient:
                     params = {
                         "craft": craft,
                         "weight": weight,
-                        "yardage": yardage,
+                        **yardage,
                         "page_size": PATTERN_PAGE_SIZE,
                         **group,
                     }
@@ -238,6 +240,7 @@ def parse_yarn(raw: dict) -> Yarn:
         fibers=frozenset(name for name, _ in percents),
         fiber_percents=percents,
         photo=_photo(raw),
+        permalink=raw.get("permalink") or "",
     )
 
 

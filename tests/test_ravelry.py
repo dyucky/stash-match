@@ -75,10 +75,14 @@ def test_apparel_is_searched_separately_for_the_ages_chosen(include, fit):
     assert {s.get("fit") for s in worn} == {fit}
 
 
-def test_discontinued_patterns_can_be_searched_for():
+def test_a_yarns_own_patterns_are_searched_for_too():
     client, fake = make()
-    client.patterns(weight="worsted", crafts=["knitting"], yards=600, discontinued=True)
-    assert not any("availability" in r.url.params for r in fake.requests)
+    client.patterns(weight="worsted", crafts=["knitting"], yards=600, yarn="cascade-220")
+    searches = [dict(r.url.params) for r in fake.requests if r.url.path == "/patterns/search.json"]
+    own = [s for s in searches if "yarn" in s]
+    assert len(searches) == 3 and len(own) == 1
+    assert own[0]["yarn"] == "cascade-220" and own[0]["yardage"] == "1|600"
+    assert own[0]["availability"] == "-discontinued"
 
 
 def printing(not_available=False, out_of_print=False):

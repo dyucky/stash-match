@@ -137,6 +137,7 @@ async function showResults(data) {
     `You have about ${number(data.yards)} yards of ${data.weight} yarn${data.estimated ? " (estimated from its weight)" : ""}.`,
     `Checked ${number(data.checked)} patterns on Ravelry.`,
   ];
+  if (data.for_yarn) detail.push(`The first ${number(data.for_yarn)} suggest your yarn${marks.liked.size ? ", after any you liked" : ""}.`);
   if (data.skipped_unknown_yardage) detail.push(`${number(data.skipped_unknown_yardage)} left out because their yardage isn't listed.`);
   if (data.skipped_unknown_fiber) detail.push(`${number(data.skipped_unknown_fiber)} left out because their fiber isn't listed.`);
   if (data.saved === false) detail.push("This search couldn't be saved to your history.");

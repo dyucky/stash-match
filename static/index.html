@@ -96,13 +96,8 @@
           <div class="fiber" hidden>
             <select id="fiber-2" aria-label="Second fiber"><option value="">No second fiber</option></select>
             <input id="custom-2" type="text" maxlength="30" autocomplete="off" placeholder="Type a fiber, like yak" aria-label="Second fiber name" hidden>
-            <div class="percent" hidden>
-              <label for="percent-2">At least</label>
-              <input id="percent-2" type="range" min="0" max="100" step="5" value="0">
-              <output for="percent-2">any amount</output>
-            </div>
           </div>
-          <p class="note">Optional. With two fibers, the yarn must have both. Wool includes merino. A fiber you type is added to the list once it finds patterns.</p>
+          <p class="note">Optional. With two fibers, the yarn must have both; the percentage applies to the first. Wool includes merino. A fiber you type is added to the list once it finds patterns.</p>
         </fieldset>
         <fieldset>
           <legend>Apparel and accessories</legend>
@@ -112,7 +107,6 @@
           <label class="check"><input type="checkbox" name="include" value="adult"> Include adult apparel and accessories</label>
         </fieldset>
         <label class="check"><input id="free" type="checkbox"> Free patterns only</label>
-        <label class="check"><input id="discontinued" type="checkbox"> Include discontinued patterns</label>
         <button id="go" type="submit">Find patterns</button>
       </section>
     </div>

@@ -125,6 +125,7 @@ class Yarn:
     # Each fiber with its percentage of the yarn, or None where Ravelry doesn't say.
     fiber_percents: tuple[tuple[str, float | None], ...] = ()
     photo: str | None = None
+    permalink: str = ""  # Ravelry's name for it in links and searches
 
 
 @dataclass(frozen=True)
@@ -289,18 +290,17 @@ def find_candidates(
     free_only: bool,
     skipped: Skipped,
     include: Collection[str] = (),
-    discontinued: bool = False,
 ) -> list[Pattern]:
     """Keep patterns meeting every requirement except fiber, which needs yarn details.
 
-    Worn patterns are kept only if they're for one of the age groups in `include`, and
-    discontinued ones only if `discontinued` is set.
+    Worn patterns are kept only if they're for one of the age groups in `include`.
+    Discontinued ones are never kept.
     """
     kept = []
     for p in patterns:
         if p.weight != weight or p.craft not in crafts or (free_only and not p.free):
             continue
-        if not (p.available or discontinued):
+        if not p.available:
             continue
         if p.worn and not p.age_groups & set(include):
             continue
@@ -339,12 +339,23 @@ def rank(
     suggested_yarns: Mapping[int, Yarn],
     today: date,
 ) -> list[Match]:
-    """Score every pattern and sort best match first."""
+    """Score every pattern and sort best match first.
+
+    With a specific yarn, patterns that suggest it come first, each group best match first.
+    """
     matches = [
         _score(p, yards, yarn, fiber_choices, _suggested(p, suggested_yarns), today)
         for p in patterns
     ]
-    return sorted(matches, key=lambda m: (-m.score, -m.pattern.projects, m.pattern.name))
+    return sorted(
+        matches,
+        key=lambda m: (not suggests(m.pattern, yarn), -m.score, -m.pattern.projects, m.pattern.name),
+    )
+
+
+def suggests(p: Pattern, yarn: Yarn | None) -> bool:
+    """True if the pattern suggests this yarn."""
+    return bool(yarn) and yarn.id in p.yarn_ids
 
 
 def popularity(p: Pattern, today: date) -> float:
