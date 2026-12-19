@@ -309,10 +309,9 @@ def test_a_typed_fiber_matches_only_itself():
 SWEATER = ("clothing/sweater/pullover",)
 
 
-def test_discontinued_patterns_are_left_out_unless_asked_for():
+def test_discontinued_patterns_are_left_out():
     patterns = [pat(1), pat(2, available=False)]
     assert candidates(patterns)[0] == [1]
-    assert candidates(patterns, discontinued=True)[0] == [1, 2]
 
 
 def test_print_only_patterns_lose_points():

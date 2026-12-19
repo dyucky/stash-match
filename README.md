@@ -33,8 +33,10 @@ least the percentage set on its slider, if any. Patterns whose yarn content Rave
 left out and counted. You can also type a fiber that isn't listed. If Ravelry finds patterns with
 it, it's added to the list for everyone on the site; if not, you're asked to check the spelling.
 
-Discontinued patterns, which no book, website or shop still has, are left out unless you tick
-"Include discontinued patterns".
+Discontinued patterns, which no book, website or shop still has, are always left out.
+
+With a specific yarn, Ravelry is also searched for patterns that suggest that yarn, and those are
+listed first, best match first, then everything else. Every filter applies to both.
 
 What's left is scored out of 100:
 

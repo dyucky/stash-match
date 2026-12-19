@@ -14,7 +14,7 @@ const yarnChosen = () => !$("no-brand").checked && Boolean(document.querySelecto
 function chosenFibers() {
   if (yarnChosen()) return [];
   return [1, 2]
-    .map((n) => ({ fiber: fiberName(n), min: Number($(`percent-${n}`).value), typed: $(`fiber-${n}`).value === OTHER }))
+    .map((n) => ({ fiber: fiberName(n), min: n === 1 ? Number($("percent-1").value) : 0, typed: $(`fiber-${n}`).value === OTHER }))
     .filter((f) => f.fiber);
 }
 
@@ -47,26 +47,17 @@ function addFibers(params) {
   if (fibers.some((f) => f.min)) fibers.forEach((f) => params.append("fiber_min", f.min));
 }
 
-function showPercent(n) {
-  const value = Number($(`percent-${n}`).value);
-  $(`percent-${n}`).nextElementSibling.textContent = value ? `${value}% of the yarn` : "any amount";
-}
-
-function updateFibers(changed) {
-  // The two percentages can't add up to more than 100.
-  if (changed) {
-    const other = changed === 1 ? 2 : 1;
-    const room = 100 - Number($(`percent-${changed}`).value);
-    if (Number($(`percent-${other}`).value) > room) $(`percent-${other}`).value = room;
-  }
+// Only the first fiber has a percentage slider.
+function updateFibers() {
   if (!$("fiber-1").value) $("fiber-2").value = "";
   $("fiber-2").closest(".fiber").hidden = !$("fiber-1").value;
   for (const n of [1, 2]) {
     $(`custom-${n}`).hidden = $(`fiber-${n}`).value !== OTHER;
-    if (!$(`fiber-${n}`).value) $(`percent-${n}`).value = 0;
-    $(`percent-${n}`).closest(".percent").hidden = !$(`fiber-${n}`).value;
-    showPercent(n);
   }
+  if (!$("fiber-1").value) $("percent-1").value = 0;
+  $("percent-1").closest(".percent").hidden = !$("fiber-1").value;
+  const value = Number($("percent-1").value);
+  $("percent-1").nextElementSibling.textContent = value ? `${value}% of the yarn` : "any amount";
 }
 
 function updateForm() {
@@ -132,7 +123,6 @@ async function findPatterns(event) {
     unit: $("unit").value,
     craft: document.querySelector("[name=craft]:checked").value,
     free_only: $("free").checked,
-    discontinued: $("discontinued").checked,
   });
   params.set(unknown ? "weight" : "yarn_id", unknown ? $("weight").value : yarn.value);
   document.querySelectorAll("[name=include]:checked").forEach((box) => params.append("include", box.value));
@@ -165,9 +155,9 @@ async function start() {
       else searchYarns();
     });
     $(`custom-${n}`).addEventListener("change", searchYarns);
-    $(`percent-${n}`).addEventListener("input", () => updateFibers(n));
-    $(`percent-${n}`).addEventListener("change", searchYarns);
   }
+  $("percent-1").addEventListener("input", updateFibers);
+  $("percent-1").addEventListener("change", searchYarns);
   $("brand").addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(searchYarns, 400);

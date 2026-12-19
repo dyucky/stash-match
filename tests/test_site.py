@@ -100,12 +100,6 @@ def test_discontinued_and_print_only_patterns(site):
     assert [(m["name"], m["print_only"]) for m in shown] == [("Download Hat", False), ("Book Hat", True)]
     assert shown[0]["score"] - shown[1]["score"] == 10
     assert shown[1]["reason"].endswith(", in print only")
-    every = search(http, yarn_id=1, discontinued=True).json()["matches"]
-    assert {m["name"]: m["available"] for m in every} == {
-        "Download Hat": True,
-        "Book Hat": True,
-        "Lost Hat": False,
-    }
 
 
 def test_fibers_with_percentages(site):
@@ -132,8 +126,13 @@ def test_known_yarn_returns_multiple_sorted_matches(site):
         "Crochet Shawl",
         "Unknown Yarn Cowl",
     }
-    scores = [m["score"] for m in data["matches"]]
-    assert scores == sorted(scores, reverse=True)
+    # Patterns suggesting the yarn come first, then the rest, each best match first.
+    own = [m for m in data["matches"] if "suggests your yarn" in m["reason"]]
+    assert data["for_yarn"] == len(own) and 0 < len(own) < len(data["matches"])
+    assert data["matches"][: len(own)] == own
+    for group in (own, data["matches"][len(own) :]):
+        scores = [m["score"] for m in group]
+        assert scores == sorted(scores, reverse=True)
     assert data["skipped_unknown_yardage"] == 1
     best = data["matches"][0]
     assert (best["projects"], best["favorites"], best["queued"]) == (1200, 3400, 56)
@@ -208,7 +207,6 @@ def test_searches_are_saved_with_their_results(site):
         "fiber_min": [0],
         "include": [],
         "free_only": False,
-        "discontinued": False,
     }
     # Reopening must not need Ravelry.
     offline = site(FakeRavelry(status=500))
