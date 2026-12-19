@@ -21,6 +21,7 @@ from .config import ROOT, load_settings
 from .db import Database
 from .fibers import SavedFibers
 from .history import History
+from .marks import Mark, Marks
 from .matching import (
     AGE_GROUPS,
     FIBERS,
@@ -51,6 +52,7 @@ class State:
         self.accounts = Accounts(db)
         self.history = History(db)
         self.fibers = SavedFibers(db)
+        self.marks = Marks(db)
 
 
 @lru_cache
@@ -319,6 +321,21 @@ def patterns(
         log.error("Couldn't save the search: %s", exc)
         saved = False
     return {**results, "saved": saved}
+
+
+class MarkChange(BaseModel):
+    mark: Mark | None  # None clears it
+
+
+@app.get("/api/marks")
+def marks(user_id: UserId) -> dict:
+    """Patterns this account has liked, to list first, or removed, to hide."""
+    return get_state().marks.get(user_id)
+
+
+@app.put("/api/marks/{pattern_id}", status_code=204)
+def set_mark(user_id: UserId, pattern_id: int, change: MarkChange) -> None:
+    get_state().marks.set(user_id, pattern_id, change.mark)
 
 
 @app.get("/api/history")

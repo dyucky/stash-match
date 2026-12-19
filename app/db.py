@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS searches (
     results TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS searches_by_user ON searches (user_id, id);
+CREATE TABLE IF NOT EXISTS marks (
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    pattern_id INTEGER NOT NULL,
+    mark TEXT NOT NULL CHECK (mark IN ('liked', 'removed')),
+    marked_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, pattern_id)
+);
 CREATE TABLE IF NOT EXISTS fibers (
     name TEXT PRIMARY KEY,
     added_at TEXT NOT NULL
