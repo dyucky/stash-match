@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accounts - Stash Match</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band" aria-label="Pages"><div class="inner"><a href="./">Search</a><a href="history.html">History</a><a id="users-link" href="users.html" aria-current=page>Accounts</a><button id="sign-out" type="button">Sign out</button></div></nav>
+<header class="band hero">
+  <div class="inner">
+    <h1>Accounts</h1>
+    <p>Create an account for someone else. You get an email when one is made.</p>
+  </div>
+</header>
+<main class="band">
+  <div class="inner">
+    <p id="message" role="status" hidden></p>
+    <form id="create" hidden>
+      <section>
+        <h2>Create an account</h2>
+        <label for="username">Username</label>
+        <input id="username" autocomplete="off" autocapitalize="none" maxlength="50" required>
+        <label for="email">Email address</label>
+        <input id="email" type="email" autocomplete="off" maxlength="254" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="new-password" required aria-describedby="rule">
+        <p id="rule" class="note">Share it with them privately.</p>
+        <label for="again">Same password again</label>
+        <input id="again" type="password" autocomplete="new-password" required>
+        <button id="go" type="submit">Create account</button>
+      </section>
+    </form>
+    <section id="list" hidden>
+      <h2>Everyone with an account</h2>
+      <ul id="accounts" class="accounts"></ul>
+    </section>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="users.js"></script>
+</body>
+</html>

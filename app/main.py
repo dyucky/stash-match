@@ -16,11 +16,21 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
-from .auth import COOKIE, MIN_PASSWORD, SESSION_SECONDS, Accounts, TooManyAttempts
+from .auth import (
+    COOKIE,
+    MIN_PASSWORD,
+    SESSION_SECONDS,
+    AccountError,
+    Accounts,
+    AccountTaken,
+    TooManyAttempts,
+    check_email,
+)
 from .config import ROOT, load_settings
-from .db import Database
+from .db import Database, now_text
 from .fibers import SavedFibers
 from .history import History
+from .mail import Mailer
 from .matching import (
     AGE_GROUPS,
     FIBERS,
@@ -113,6 +123,11 @@ def input_error(request: Request, exc: InputError) -> JSONResponse:
     return JSONResponse({"detail": str(exc)}, 400)
 
 
+@app.exception_handler(AccountError)
+def account_error(request: Request, exc: AccountError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, 409 if isinstance(exc, AccountTaken) else 400)
+
+
 @app.exception_handler(sqlite3.Error)
 def database_error(request: Request, exc: sqlite3.Error) -> JSONResponse:
     log.error("Database error: %s", exc)
@@ -126,9 +141,12 @@ def validation_error(request: Request, exc: RequestValidationError) -> JSONRespo
         "amount": "Enter an amount greater than zero.",
         "yards_per_skein": "Enter yards per skein as a number greater than zero.",
         "username": "Enter a username of up to 50 characters.",
+        "email": "Enter a valid email address, like name@example.com.",
         "password": f"Use a password of at least {MIN_PASSWORD} characters.",
         "q": "Type at least two letters of the brand.",
     }
+    if field == "password" and request.url.path == "/api/users":
+        messages["password"] = "Enter a password."
     return JSONResponse({"detail": messages.get(field, f"Check the value for {field}.")}, 400)
 
 
@@ -142,6 +160,55 @@ class NewAccount(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)
     ]
     password: str = Field(min_length=MIN_PASSWORD, max_length=1000)
+
+
+class NewUser(NewAccount):
+    email: str = Field(min_length=3, max_length=254)
+    # Only the owner makes these, so the password can be any length they choose.
+    password: str = Field(min_length=1, max_length=1000)
+
+
+def get_mailer() -> Mailer:
+    return Mailer(load_settings())
+
+
+def owner(user_id: UserId) -> int:
+    if not get_state().accounts.is_owner(user_id):
+        raise HTTPException(403, "Only the site's owner can manage accounts.")
+    return user_id
+
+
+@app.get("/api/me")
+def me(user_id: UserId) -> dict:
+    accounts = get_state().accounts
+    return {"username": accounts.username(user_id), "owner": accounts.is_owner(user_id)}
+
+
+@app.get("/api/users")
+def users(_: Annotated[int, Depends(owner)]) -> dict:
+    return {"users": get_state().accounts.list()}
+
+
+@app.post("/api/users", status_code=201)
+def create_user(
+    details: NewUser,
+    owner_id: Annotated[int, Depends(owner)],
+    mailer: Annotated[Mailer, Depends(get_mailer)],
+) -> dict:
+    """Add someone's account, then email the owner about it."""
+    accounts = get_state().accounts
+    email = check_email(details.email)
+    accounts.create(details.username, details.password, email)
+    log.info("Account %r created by %r", details.username, accounts.username(owner_id))
+    alert = mailer.send(
+        f"New Stash Match account: {details.username}",
+        f"An account was created on Stash Match.\n\n"
+        f"Username: {details.username}\n"
+        f"Email: {email}\n"
+        f"Created by: {accounts.username(owner_id)}\n"
+        f"Time: {now_text()} (UTC)\n",
+    )
+    return {"username": details.username, "email": email, "alert": alert}
 
 
 @app.get("/api/signup")
